@@ -55,6 +55,29 @@ def f_check(text, a, mode):
         if not term: continue
         for i, x in enumerate(L):
             if term.lower() in x.lower(): res.append({"line": i + 1, "why": "finding: " + l[:90]}); break
+    if mode == "glossary": res += coined_terms(text)
+    return res
+
+
+def coined_terms(text):
+    """Define every term, for a checker that does not report undefined terms itself: a coined hyphenated term used two or
+    more times, and a coined capitalized name of two or more words inside a sentence, unless the doc's Glossary defines it."""
+    L = text.split("\n"); res = []
+    gl = "\n".join(l for l in L if re.match(r"^- <a id=\"glossary-", l)).lower()
+    prose = [(n, t) for n, t, _ in prose_lines(text)]
+    body = "\n".join(t for _, t in prose)
+    seen = set()
+    for n, t in prose:
+        clean = re.sub(chr(96) + r"[^" + chr(96) + r"]*" + chr(96), " ", t)
+        clean = re.sub(r"\]\([^)]*\)", "]", clean)
+        for hy in re.findall(r"(?<![\w-])([a-z]{3,}(?:-[a-z]{3,})+)(?![\w-])", clean):
+            if hy in seen or hy in gl: continue
+            if len(re.findall(r"(?<![\w-])" + re.escape(hy) + r"(?![\w-])", body)) < 2: continue
+            seen.add(hy); res.append({"line": n, "why": 'undefined jargon "' + hy + '"'})
+        for m in re.finditer(r"(?<=[a-z,] )([A-Z][a-z]+(?: [A-Z][a-z]+)+)\b", clean):
+            term = m.group(1)
+            if term.lower() in seen or term.lower() in gl: continue
+            seen.add(term.lower()); res.append({"line": n, "why": 'undefined name "' + term + '"'})
     return res
 
 def f_sim(text, a, single_home):

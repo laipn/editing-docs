@@ -59,95 +59,159 @@ def plant(a):
     cand = candidates(text, secs)
     sec_of = lambda n: next((s["key"] for s in reversed(secs) if s["start"] <= n <= s["end"]), None)
     used = set(); plants = []; inserts = {}; edits = {}
+    copied_titles = set(); renamed = set()
+    def rule_body(i):
+        j = i + 1
+        while j < len(L) and not re.match(r'^- ', L[j]) and not L[j].startswith(("#", "<details")): j += 1
+        return " ".join(L[i:j])
+    skipped = []
+    class Skipped(Exception): pass
+    def skip(name, ty, why):
+        skipped.append((name, ty, why)); print("skipped %s / %s: %s" % (name, ty, why)); raise Skipped()
     def site(exclude_sec=None, need_digit=False):
+        if not cand: return None
         for _ in range(500):
             n, t, ind = rng.choice(cand)
             if n in used or n + 1 in used or n - 1 in used: continue
             if exclude_sec and sec_of(n) == exclude_sec: continue
             if need_digit and not re.search(r"\d", t): continue
             return n, t, ind
-        raise SystemExit("no site")
+        # a short doc runs out of lines with unused neighbours: allow a line whose neighbour holds a plant
+        for n, t, ind in cand:
+            if n in used: continue
+            if exclude_sec and sec_of(n) == exclude_sec: continue
+            if need_digit and not re.search(r"\d", t): continue
+            return n, t, ind
+        # every line holds a plant already: place the defect beside an earlier one rather than skip it
+        for n, t, ind in cand:
+            if exclude_sec and sec_of(n) == exclude_sec: continue
+            if need_digit and not re.search(r"\d", t): continue
+            return n, t, ind
+        return None
     def sentence_from(t):
         ss = [x for x in PA.sentences(t) if 10 <= len(x.split()) <= 40 and chr(96) not in x]
         return rng.choice(ss) if ss else None
     wordsA = "the clip".split()
+    LONG = " Each of the steps in this section runs in the order that the editor has chosen for it and in the way that the build has been set up to run it, and it keeps going through every file that the earlier steps have written and every file that the later steps are still going to read, so that nothing is lost between one step and the step that follows it in the build."
     for name, types in CATALOG.items():
         plan = list(types) if (a.check_all and name == "Scripted check") else [rng.choice(types) for _ in range(rng.choice([2, 3]))]
-        for ty in plan:
-            n, t, ind = site(need_digit=(ty == "conflicting-number"))
-            pre = " " * ind + "- "; txt = None; extra = {}
-            if ty == "long-sentence":
-                st = [x for x in range(len(L)) if re.match(r"^\d+\. ", L[x]) and (x + 1) not in used and 600 < x and "allow sentence-too-long" not in next((q["body"] for q in secs if q["start"] <= x + 1 <= q["end"]), "") and chr(96) * 3 + "prolog" in next((q["body"] for q in secs if q["start"] <= x + 1 <= q["end"]), "")]
-                x = rng.choice(st)
-                edits[x + 1] = L[x] + " Each of the steps in this section runs in the order that the editor has chosen for it and in the way that the build has been set up to run it, and it keeps going through every file that the earlier steps have written and every file that the later steps are still going to read, so that nothing is lost between one step and the step that follows it in the build."
-                used.add(x + 1); plants.append({"pass": name, "type": ty, "orig_line": x + 1, "span": 1}); continue
-            elif ty == "alias-anchor":
-                tgt = [i for i, l in enumerate(L) if re.match(r'^- <a id="[^"]+"></a>\*\*', l) and (i + 1) not in used]
-                if not tgt: continue
-                i = rng.choice(tgt); l2 = re.sub(r'^(- <a id="([^"]+)"></a>)', lambda m: m.group(1) + '<a id="%s-old"></a>' % m.group(2), L[i], count=1)
-                edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
-            elif ty == "may-word": txt = "The editor may run this step again whenever the result looks wrong."
-            elif ty == "hedge-word": txt = "This part is basically a bit loose and roughly right most of the time."
-            elif ty == "filler-opener": txt = "It is important to keep in mind that this part of the doc matters for the whole build."
-            elif ty == "redundant-link": txt = "See [Draft](#draft) and then [Draft](#draft) again for the rest of the build."
-            elif ty == "bare-this": txt = "This is the reason the next step runs."
-            elif ty == "spelled-duration": txt = "The step waits 12 seconds before it runs again."
-            elif ty in ("missing-trigger", "unknown-trigger", "index-drift"):
-                if ty == "index-drift":
-                    tgt = [i for i, l in enumerate(L) if re.match(r"^\| [a-z\-]+ \| .*\| .*\[[^\]]+\]\(#[^)]+\), \[[^\]]+\]\(#[^)]+\) \|$", l) and (i + 1) not in used]
-                    if not tgt: continue
-                    i = rng.choice(tgt); l2 = re.sub(r", \[[^\]]+\]\(#[^)]+\) \|$", " |", L[i])
-                else:
-                    tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*(Sentence length|Link text|Avoid "may"|Sentence case)', l) and " Runs when: " in l and (i + 1) not in used]
-                    if not tgt: continue
-                    i = rng.choice(tgt)
-                    l2 = re.sub(r" Runs when: .*$", "", L[i]) if ty == "missing-trigger" else re.sub(r"Runs when: [a-z\-]+", "Runs when: no-such-trigger", L[i])
-                if l2 == L[i]: continue
-                edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
-            elif ty in ("missing-enforcer", "unknown-enforcer", "judgment-mechanical"):
-                tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*(' + {"missing-enforcer": 'Avoid "may"|Link text', "unknown-enforcer": 'Sentence case|Spell out acronyms', "judgment-mechanical": 'Sentence length'}[ty] + ')', l) and (i + 1) not in used]
-                if not tgt: continue
-                i = rng.choice(tgt); l = L[i]
-                if ty == "missing-enforcer": l2 = re.sub(r" Enforced by: .*$", "", l)
-                elif ty == "unknown-enforcer": l2 = re.sub(r"(Enforced by: check\.py )[a-z\-]+", r"\1no-such-check", l)
-                else: l2 = re.sub(r"Enforced by: .*$", "Enforced by: judgment (Reader check).", l)
-                if l2 == l: continue
-                edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
-            elif ty == "reworded-duplicate":
-                s0 = None
-                for _ in range(200):
-                    m, mt, _i = rng.choice(cand); s0 = sentence_from(mt)
-                    if s0 and sec_of(m) != sec_of(n) and m not in used and not re.search(r"\d", s0): break
+        queue = list(plan); want = len(plan); done0 = len(plants); tries = 0
+        while queue:
+            ty = queue.pop(0); skipped_before = len(skipped)
+            try:
+                got = site(need_digit=(ty == "conflicting-number"))
+                if got is None and ty == "conflicting-number": got = site()
+                if got is None: skip(name, ty, "the doc has no prose line or bullet where a defect can be placed")
+                n, t, ind = got
+                pre = " " * ind + "- "; txt = None; extra = {}
+                if ty == "long-sentence":
+                    st = [x for x in range(len(L)) if re.match(r"^\d+\. ", L[x]) and (x + 1) not in used and 600 < x and "allow sentence-too-long" not in next((q["body"] for q in secs if q["start"] <= x + 1 <= q["end"]), "") and chr(96) * 3 + "prolog" in next((q["body"] for q in secs if q["start"] <= x + 1 <= q["end"]), "")]
+                    if st:
+                        x = rng.choice(st)
+                        edits[x + 1] = L[x] + LONG
+                        used.add(x + 1); plants.append({"pass": name, "type": ty, "orig_line": x + 1, "span": 1}); continue
+                    # no BUILD-style Prolog step: lengthen a sentence of an ordinary numbered step instead
+                    st2 = []
+                    for q in secs:
+                        if q["level"] < 3: continue
+                        body = q["body"].split("\n")
+                        if not any(re.match(r"\s*\d+\. ", l) for l in body): continue
+                        for k in range(q["start"], q["end"]):
+                            if re.match(r"\s*\d+\. ", L[k]) and (k + 1) not in used: st2.append(k)
+                    if not st2: skip(name, ty, "the doc has no numbered step whose sentences the length limits check counts")
+                    x = rng.choice(st2)
+                    edits[x + 1] = L[x] + LONG
+                    used.add(x + 1); plants.append({"pass": name, "type": ty, "orig_line": x + 1, "span": 1}); continue
+                elif ty == "alias-anchor":
+                    tgt = [i for i, l in enumerate(L) if re.match(r'^- <a id="[^"]+"></a>\*\*', l) and (i + 1) not in used]
+                    if not tgt: tgt = [i for i, l in enumerate(L) if re.match(r'^\s*- (?:<a id="[^"]+"></a>)+', l) and (i + 1) not in used]
+                    if not tgt: tgt = [i for i, l in enumerate(L) if re.match(r'^\s*<a id="[^"]+"></a>', l) and (i + 1) not in used]
+                    if not tgt: skip(name, ty, "the doc has no anchored item that can carry a second anchor")
+                    i = rng.choice(tgt); l2 = re.sub(r'^(\s*(?:- )?<a id="([^"]+)"></a>)', lambda m: m.group(1) + '<a id="%s-old"></a>' % m.group(2), L[i], count=1)
+                    edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
+                elif ty == "may-word": txt = "The editor may run this step again whenever the result looks wrong."
+                elif ty == "hedge-word": txt = "This part is basically a bit loose and roughly right most of the time."
+                elif ty == "filler-opener": txt = "It is important to keep in mind that this part of the doc matters for the whole build."
+                elif ty == "redundant-link": txt = "See [Draft](#draft) and then [Draft](#draft) again for the rest of the build."
+                elif ty == "bare-this": txt = "This is the reason the next step runs."
+                elif ty == "spelled-duration": txt = "The step waits 12 seconds before it runs again."
+                elif ty in ("missing-trigger", "unknown-trigger", "index-drift"):
+                    if ty == "index-drift":
+                        tgt = [i for i, l in enumerate(L) if re.match(r"^\| [a-z\-]+ \| .*\| .*\[[^\]]+\]\(#[^)]+\), \[[^\]]+\]\(#[^)]+\) \|$", l) and (i + 1) not in used]
+                        if not tgt: skip(name, ty, "the doc has no trigger table row with two or more linked checks")
+                        i = rng.choice(tgt); l2 = re.sub(r", \[[^\]]+\]\(#[^)]+\) \|$", " |", L[i])
+                    else:
+                        tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*(Sentence length|Link text|Avoid "may"|Sentence case)', l) and " Runs when: " in l and (i + 1) not in used]
+                        if not tgt: tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*', l) and " Runs when: " in l and (i + 1) not in used]
+                        if not tgt: skip(name, ty, "the doc has no check bullet with a Runs when line")
+                        i = rng.choice(tgt)
+                        l2 = re.sub(r" Runs when: .*$", "", L[i]) if ty == "missing-trigger" else re.sub(r"Runs when: [a-z\-]+", "Runs when: no-such-trigger", L[i])
+                    if l2 == L[i]: skip(name, ty, "the edit left the line unchanged")
+                    edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
+                elif ty in ("missing-enforcer", "unknown-enforcer", "judgment-mechanical"):
+                    tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*(' + {"missing-enforcer": 'Avoid "may"|Link text', "unknown-enforcer": 'Sentence case|Spell out acronyms', "judgment-mechanical": 'Sentence length'}[ty] + ')', l) and (i + 1) not in used]
+                    if not tgt:
+                        rule = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*', l) and "Enforced by: " in l and (i + 1) not in used]
+                        if ty == "unknown-enforcer": rule = [i for i in rule if re.search(r"Enforced by: (?:[^.;]*; )*check\.py [a-z\-]+", L[i])]
+                        if ty == "judgment-mechanical": rule = [i for i in rule if re.search(r"\b(at most|no more than|more than|over|under)\s+(about\s+)?\d+\s+(words|sentences|characters|lines|items)\b", re.sub(r"Enforced by: .*?(Runs when:|$)", "", rule_body(i)))]
+                        tgt = rule
+                    if not tgt: skip(name, ty, "the doc has no check bullet with an Enforced by line that this defect can change")
+                    i = rng.choice(tgt); l = L[i]
+                    if ty == "missing-enforcer": l2 = re.sub(r" Enforced by: .*$", "", l)
+                    elif ty == "unknown-enforcer": l2 = re.sub(r"(Enforced by: check\.py )[a-z\-]+", r"\1no-such-check", l)
+                    else: l2 = re.sub(r"Enforced by: .*$", "Enforced by: judgment (Reader check).", l)
+                    if l2 == l: skip(name, ty, "the edit left the line unchanged")
+                    edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
+                elif ty == "reworded-duplicate":
                     s0 = None
-                if not s0: raise SystemExit("no source sentence")
-                txt = reword(s0); extra = {"partner": m}; used.add(m)
-            elif ty == "restating-sentence":
-                s0 = sentence_from(t) or None
-                if not s0: continue
-                w = s0.rstrip(".").split(" "); txt = "Put differently, " + " ".join(w[len(w)//2:] + ["and"] + w[:len(w)//2]).lower() + "."
-                extra = {"partner": n}
-            elif ty == "conflicting-number":
-                ss = [x for x in PA.sentences(t) if re.search(r"\d", x) and chr(96) not in x]
-                if not ss: continue
-                s0 = ss[0]; txt = re.sub(r"\d+", lambda m: str(int(float(m.group(0))) + 7), s0, count=1); extra = {"partner": n}
-                if txt == s0: continue
-                m = None
-            elif ty == "undefined-term": hy = "%s-%s" % (rng.choice(SY), rng.choice(SY)); txt = "The %s %ser handles the %sing stage before the build moves on. Then the %s keeps its result for the next run." % (hy, rng.choice(SY), rng.choice(SY), hy)
-            elif ty == "undefined-label": txt = "The %s %s holds every result until the %s pass has read it." % (rng.choice(SY).title()+rng.choice(SY), rng.choice(["Ledger","Vault","Ring"]), rng.choice(SY).title()+rng.choice(SY))
-            elif ty == "missing-input": txt = "Then compare each result with " + chr(96) + rng.choice(SY).title() + rng.choice(SY) + rng.choice(["Table","Grid","Ledger"]) + chr(96) + " from the previous run."
-            elif ty == "bare-pronoun": txt = rng.choice(["It does this when that happens.", "This means they stay as it is."])
-            elif ty == "nested-parentheses": txt = "The editor picks the clip (the one that fits (or the one before it) when the first is out) and moves on."
-            elif ty in ("duplicate-heading", "near-duplicate-heading"):
-                hs = [s for s in secs if s["level"] >= 4 and not re.search(r"[<\[]", s["title"])]
-                h = rng.choice(hs); title = h["title"] if ty == "duplicate-heading" else (h["title"][:-1] if h["title"].endswith("s") else h["title"] + "s")
-                txt = "\n" + "#" * h["level"] + " " + title + "\n\nThe editor reads this part after the build ends."; pre = ""; extra = {"heading": True}
-            elif ty == "renamed-heading":
-                hs = [s for s in secs if s["level"] >= 4 and not re.search(r"[<\[]", s["title"]) and s["start"] not in used and len(s["body"]) > 600]
-                h = rng.choice(hs); edits[h["start"]] = "#" * h["level"] + " Miscellaneous notes"; used.add(h["start"])
-                plants.append({"pass": name, "type": ty, "orig_line": h["start"], "span": 1, "key_section": h["key"]}); continue
-            if txt is None: continue
-            used.add(n); inserts[n] = inserts.get(n, []) + [pre + txt if not extra.get("heading") else txt]
-            plants.append({"pass": name, "type": ty, "site": n, "span": len(inserts[n][-1].split("\n")), "partner_orig": extra.get("partner"), "text": txt[:80]})
+                    for _ in range(200):
+                        m, mt, _i = rng.choice(cand); s0 = sentence_from(mt)
+                        if s0 and sec_of(m) != sec_of(n) and m not in used and not re.search(r"\d", s0): break
+                        s0 = None
+                    if not s0: skip(name, ty, "the doc has no sentence in another section that can be copied and reworded")
+                    txt = reword(s0); extra = {"partner": m}; used.add(m)
+                elif ty == "restating-sentence":
+                    s0 = sentence_from(t) or None
+                    if not s0: skip(name, ty, "the chosen line has no sentence that can be restated")
+                    w = s0.rstrip(".").split(" "); txt = "Put differently, " + " ".join(w[len(w)//2:] + ["and"] + w[:len(w)//2]).lower() + "."
+                    extra = {"partner": n}
+                elif ty == "conflicting-number":
+                    ss = [x for x in PA.sentences(t) if re.search(r"\d", x) and chr(96) not in x]
+                    if not ss: skip(name, ty, "the doc has no sentence with a number that can be changed")
+                    s0 = ss[0]; txt = re.sub(r"\d+", lambda m: str(int(float(m.group(0))) + 7), s0, count=1); extra = {"partner": n}
+                    if txt == s0: skip(name, ty, "the number did not change")
+                    m = None
+                elif ty == "undefined-term": hy = "%s-%s" % (rng.choice(SY), rng.choice(SY)); txt = "The %s %ser handles the %sing stage before the build moves on. Then the %s keeps its result for the next run." % (hy, rng.choice(SY), rng.choice(SY), hy)
+                elif ty == "undefined-label": txt = "The %s %s holds every result until the %s pass has read it." % (rng.choice(SY).title()+rng.choice(SY), rng.choice(["Ledger","Vault","Ring"]), rng.choice(SY).title()+rng.choice(SY))
+                elif ty == "missing-input": txt = "Then compare each result with " + chr(96) + rng.choice(SY).title() + rng.choice(SY) + rng.choice(["Table","Grid","Ledger"]) + chr(96) + " from the previous run."
+                elif ty == "bare-pronoun": txt = rng.choice(["It does this when that happens.", "This means they stay as it is."])
+                elif ty == "nested-parentheses": txt = "The editor picks the clip (the one that fits (or the one before it) when the first is out) and moves on."
+                elif ty in ("duplicate-heading", "near-duplicate-heading"):
+                    hs = [s for s in secs if s["level"] >= 4 and not re.search(r"[<\[]", s["title"])]
+                    if not hs: hs = [s for s in secs if s["level"] >= 3 and not re.search(r"[<\[]", s["title"])]
+                    if not hs: hs = [s for s in secs if not re.search(r"[<\[]", s["title"]) and s["title"] != "Glossary"]
+                    if not hs: skip(name, ty, "the doc has no heading that can be copied")
+                    hs = [s for s in hs if s["start"] not in renamed] or hs
+                    h = rng.choice(hs); copied_titles.add(h["title"]); title = h["title"] if ty == "duplicate-heading" else (h["title"][:-1] if h["title"].endswith("s") else h["title"] + "s")
+                    txt = "\n" + "#" * h["level"] + " " + title + "\n\nThe editor reads this part after the build ends."; pre = ""; extra = {"heading": True}
+                elif ty == "renamed-heading":
+                    hs = [s for s in secs if s["level"] >= 4 and not re.search(r"[<\[]", s["title"]) and s["start"] not in used and len(s["body"]) > 600]
+                    if not hs: hs = [s for s in secs if not re.search(r"[<\[]", s["title"]) and s["start"] not in used and len(s["body"]) > 200 and s["title"] != "Glossary"]
+                    if not hs: skip(name, ty, "the doc has no heading with enough text under it to rename")
+                    hs = [s for s in hs if s["title"] not in copied_titles]
+                    if not hs: skip(name, ty, "every heading that could be renamed was copied by a duplicate-heading plant")
+                    h = rng.choice(hs); renamed.add(h["start"]); edits[h["start"]] = "#" * h["level"] + " Miscellaneous notes"; used.add(h["start"])
+                    plants.append({"pass": name, "type": ty, "orig_line": h["start"], "span": 1, "key_section": h["key"]}); continue
+                if txt is None: skip(name, ty, "no plant was written")
+                used.add(n); inserts[n] = inserts.get(n, []) + [pre + txt if not extra.get("heading") else txt]
+                plants.append({"pass": name, "type": ty, "site": n, "span": len(inserts[n][-1].split("\n")), "partner_orig": extra.get("partner"), "text": txt[:80]})
+            except Skipped:
+                pass
+            if len(skipped) > skipped_before and len(plants) - done0 < want and tries < 12:
+                tries += 1
+                alts = [t for t in types if t != ty] or [ty]
+                queue.append(rng.choice(alts))
+
     # apply insertions bottom-up and compute final lines
     out = list(L)
     for i, ln in edits.items(): out[i - 1] = ln
