@@ -101,7 +101,10 @@ def plant(a):
         return rng.choice(ss) if ss else None
     wordsA = "the clip".split()
     LONG = " Each of the steps in this section runs in the order that the editor has chosen for it and in the way that the build has been set up to run it, and it keeps going through every file that the earlier steps have written and every file that the later steps are still going to read, so that nothing is lost between one step and the step that follows it in the build."
+    chosen = only_checks(a)
     for name, types in CATALOG.items():
+        if chosen is not None and name not in chosen:
+            continue
         plan = list(types) if (a.check_all and name == "Scripted check") else [rng.choice(types) for _ in range(rng.choice([2, 3]))]
         queue = list(plan); want = len(plan); done0 = len(plants); tries = 0
         while queue:
@@ -258,8 +261,26 @@ def plant(a):
         else: p["line"] = p["orig_line"] + shift(p["orig_line"])
     os.makedirs(os.path.join(a.work, ".key"), exist_ok=True)
     open(os.path.join(a.work, "scratch.md"), "w", encoding="utf-8", newline="\n").write("\n".join(out))
-    json.dump({"seed": a.seed, "plants": plants}, open(os.path.join(a.work, ".key", "answers.json"), "w"), indent=1)
-    print("planted", len(plants), "defects in", os.path.join(a.work, "scratch.md"))
+    chosen = only_checks(a)
+    json.dump({"seed": a.seed, "plants": plants, "for_checks": sorted(chosen) if chosen is not None else None}, open(os.path.join(a.work, ".key", "answers.json"), "w"), indent=1)
+    print("planted", len(plants), "defects in", os.path.join(a.work, "scratch.md"), ("for " + ", ".join(sorted(chosen))) if chosen is not None else "for every check")
+
+NEEDS_SIMILARITY = {"Similarity check", "Redundancy check", "Merge-first check"}  # finders that read the similarity output
+
+
+def only_checks(a):
+    """The checks named by --for-check, or None when every check is planted (a full review)."""
+    names = [x.strip() for x in (getattr(a, "for_check", None) or []) for x in x.split(",") if x.strip()]
+    if not names:
+        return None
+    known = {k.lower(): k for k in CATALOG}
+    out = set()
+    for n in names:
+        if n.lower() not in known:
+            sys.exit("unknown check %r; known checks: %s" % (n, ", ".join(CATALOG)))
+        out.add(known[n.lower()])
+    return out
+
 
 def grade(a):
     key = json.load(open(os.path.join(a.work, ".key", "answers.json"))); F = json.load(open(a.findings))
@@ -288,7 +309,11 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["plant", "grade"])
     ap.add_argument("--doc", required=True); ap.add_argument("--work", required=True); ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--findings"); ap.add_argument("--out"); ap.add_argument("--check-all", action="store_true")
+    ap.add_argument("--for-check", action="append", default=[], metavar="CHECK",
+                    help="plant only the defect kinds of this new or changed check (repeatable, or comma-separated); leave it out on a full review")
     a = ap.parse_args(); os.makedirs(a.work, exist_ok=True)
+    if a.cmd == "plant" and a.for_check:
+        only_checks(a)
     return plant(a) if a.cmd == "plant" else grade(a)
 
 if __name__ == "__main__": sys.exit(main() or 0)

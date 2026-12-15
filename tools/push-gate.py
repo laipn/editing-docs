@@ -17,8 +17,9 @@ It refuses (exit 1, one "REFUSED:" line for each reason) unless, for the doc tex
      the doc or edit-skill defines (an anchored bold entry with an "Enforced by:" sentence), spelled as the
      doc spells it, and names every pass the commit's tier requires. Any other text there fails the gate. A named edit
      check outside the recipe needs a notes file only when its enforcer has a judgment part.
-The tier is a full review when the doc has no earlier "Full review:" commit, or when more than the recipe's share of
-its lines changed since that commit. A full review commit's message starts with "Full review:".
+The tier is a full review when the doc has no earlier "Full review:" commit, when the recipe's cadence has
+passed since that commit (a day, by default), or when the recipe's number of commits that changed the doc (10, by default)
+have landed since that commit. A full review commit's message starts with "Full review:".
 With --append-log it then appends one line for each check to the review log, from the proofs and notes. It never edits
 the doc.
 """
@@ -57,7 +58,8 @@ def main():
     ap.add_argument("--decisions", action="append", default=[]); ap.add_argument("--proofs"); ap.add_argument("--tool-path", action="append", default=[]); ap.add_argument("--append-log")
     a = ap.parse_args(); bad = []
     text = lf(a.doc); dsha = sha_text(text); rc = recipe(text)
-    need_keys = ("scripted passes", "judgment passes", "required on every edit", "required on a full review", "full review share", "notes not needed", "proofs on a full review")
+    need_keys = ("scripted passes", "judgment passes", "required on every edit", "required on a full review", "full review cadence", "notes not needed", "proofs on a full review")
+    if rc and "full review cadence" not in rc and "full review share" in rc: rc["full review cadence"] = ""  # an older recipe still names the share; the default cadence applies
     if not rc or not all(k in rc for k in need_keys):
         print("REFUSED: the doc's push gate recipe (recipe-push-gate) is missing or incomplete"); return 1
     scripted, judgment = names(rc["scripted passes"]), names(rc["judgment passes"])
@@ -73,7 +75,9 @@ def main():
     every, full = names(rc["required on every edit"]), names(rc["required on a full review"]); exempt = set(names(rc["notes not needed"]))
     for k in rc:
         if re.search(r"accepted|baseline|legacy", k): print("REFUSED: the recipe has a '%s' key; a baseline of accepted findings is not allowed" % k); return 1
-    share = float(re.search(r"[\d.]+", rc["full review share"]).group(0))
+    cadence = rc.get("full review cadence", "")
+    days = float(re.search(r"([\d.]+)\s*day", cadence).group(1)) if re.search(r"([\d.]+)\s*day", cadence) else 1.0
+    commits = int(re.search(r"(\d+)\s*commit", cadence).group(1)) if re.search(r"(\d+)\s*commit", cadence) else 10
     # base text and tier
     base_text = lf(a.base) if a.base else None; tier, why = "full review", "the doc has no earlier Full review commit"
     if a.repo:
@@ -81,9 +85,11 @@ def main():
         if code == 0 and base_text is None: base_text = head.replace("\r\n", "\n")
         code, last = git(a.repo, "log", "-1", "--format=%H", "--grep=^Full review:", "--", a.doc_in_repo)
         if code == 0 and last:
-            _, ns = git(a.repo, "diff", "--numstat", last, "--", a.doc_in_repo); _, old = git(a.repo, "show", "%s:%s" % (last, a.doc_in_repo))
-            ch = sum(int(x) for l in ns.splitlines() for x in l.split("\t")[:2] if x.isdigit()); pct = 100.0 * ch / max(1, len(old.splitlines()))
-            tier, why = ("full review" if pct > share else "edit"), "%.1f%% of the lines changed since %s" % (pct, last[:7])
+            _, n = git(a.repo, "rev-list", "--count", last + "..HEAD", "--", a.doc_in_repo)
+            _, when = git(a.repo, "show", "-s", "--format=%ct", last)
+            n = int(n.strip() or 0); age = (datetime.datetime.now().timestamp() - int(when.strip())) / 86400.0
+            due = n >= commits or age >= days
+            tier, why = ("full review" if due else "edit"), "%d commits changed the doc since %s, %.1f days ago" % (n, last[:7], age)
     if base_text is None: base_text = ""
     need = full if tier == "full review" else every
     msg = open(a.message_file, encoding="utf-8").read().replace("\r\n", "\n")
