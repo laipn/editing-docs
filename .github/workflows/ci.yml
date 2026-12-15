@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - name: Dependencies
+        run: pip install numpy
       - name: Tests
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
       - name: Doc checks
