@@ -66,6 +66,34 @@ class Plants(unittest.TestCase):
         code, out = run_check("# Doc\n\nThe step is done. <!-- check: allow hedge-word -->\n")
         self.assertIn("finding: bad suppression", out)
 
+class ProseLimits(unittest.TestCase):
+    HEAD = "# Doc\n\n"
+
+    def findings(self, body):
+        code, out = run_check(self.HEAD + body)
+        return out
+
+    def test_long_paragraph(self):
+        out = self.findings("- The editor opens the draft and checks the first clip. The editor then reads the captions on the draft. After that the editor saves the draft and closes it. The editor writes a note about the draft in the log. Finally the editor moves on to the next draft in the list.\n")
+        self.assertIn("finding: paragraph too long", out)
+
+    def test_short_paragraph_passes(self):
+        out = self.findings("- The editor opens the draft. The editor saves the draft.\n")
+        self.assertNotIn("finding: paragraph too long", out)
+
+    def test_chained_sentence(self):
+        out = self.findings("- The editor opens the draft, the editor checks the captions, the editor saves the draft, and the editor closes the draft.\n")
+        self.assertIn("finding: sentence chains too much", out)
+
+    def test_far_subject(self):
+        out = self.findings("- The editor who opens the draft after the long export of the last build saves the captions.\n")
+        self.assertIn("finding: subject far from verb", out)
+
+    def test_long_sentence_outside_steps(self):
+        words = " ".join(["the clip"] * 28)
+        out = self.findings("The editor checks " + words + ".\n")
+        self.assertIn("finding: sentence too long", out)
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -1,0 +1,207 @@
+{
+ "doc_sha256": "f511ea45a9ee0127e4f43e806d1c5f5990d0f88645e3534dbaf88df32a28bfd4",
+ "seed": 1,
+ "plants": 40,
+ "per_pass": {
+  "Scripted check": {
+   "planted": 15,
+   "caught": 15,
+   "soft": false,
+   "misses": []
+  },
+  "Similarity check": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  },
+  "Consistency check": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  },
+  "Reader check": {
+   "planted": 3,
+   "caught": 3,
+   "soft": false,
+   "misses": []
+  },
+  "Pronoun check": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  },
+  "Subject-first check": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  },
+  "Direct prose check": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  },
+  "Redundancy check": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  },
+  "Headings check": {
+   "planted": 3,
+   "caught": 3,
+   "soft": false,
+   "misses": []
+  },
+  "Define every term": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  },
+  "Merge-first check": {
+   "planted": 3,
+   "caught": 3,
+   "soft": false,
+   "misses": []
+  },
+  "Anchor renames check": {
+   "planted": 2,
+   "caught": 2,
+   "soft": false,
+   "misses": []
+  }
+ },
+ "per_type": {
+  "may-word": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "hedge-word": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "redundant-link": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "bare-this": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "nested-parentheses": {
+   "pass": "Scripted check",
+   "planted": 3,
+   "caught": 3
+  },
+  "spelled-duration": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "long-paragraph": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "chained-sentence": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "far-subject": {
+   "pass": "Scripted check",
+   "planted": 2,
+   "caught": 2
+  },
+  "missing-enforcer": {
+   "pass": "Scripted check",
+   "planted": 2,
+   "caught": 2
+  },
+  "unknown-enforcer": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "trigger-unlisted": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "trigger-unknown-check": {
+   "pass": "Scripted check",
+   "planted": 1,
+   "caught": 1
+  },
+  "reworded-duplicate": {
+   "pass": "Similarity check",
+   "planted": 6,
+   "caught": 6
+  },
+  "conflicting-number": {
+   "pass": "Consistency check",
+   "planted": 2,
+   "caught": 2
+  },
+  "missing-input": {
+   "pass": "Reader check",
+   "planted": 3,
+   "caught": 3
+  },
+  "bare-pronoun": {
+   "pass": "Pronoun check",
+   "planted": 2,
+   "caught": 2
+  },
+  "filler-opener": {
+   "pass": "Direct prose check",
+   "planted": 3,
+   "caught": 3
+  },
+  "renamed-heading": {
+   "pass": "Headings check",
+   "planted": 2,
+   "caught": 2
+  },
+  "near-duplicate-heading": {
+   "pass": "Headings check",
+   "planted": 1,
+   "caught": 1
+  },
+  "undefined-term": {
+   "pass": "Define every term",
+   "planted": 1,
+   "caught": 1
+  },
+  "undefined-label": {
+   "pass": "Define every term",
+   "planted": 1,
+   "caught": 1
+  },
+  "alias-anchor": {
+   "pass": "Anchor renames check",
+   "planted": 2,
+   "caught": 2
+  }
+ },
+ "hard_misses": 0,
+ "soft_misses": 0,
+ "ok": true,
+ "ran_at": "2026-12-15T05:40:07-08:00",
+ "hand_fix_selftest": {
+  "planted": 2,
+  "caught": 2,
+  "missed": 0,
+  "false_positives": 0,
+  "ran_at": "2026-12-15T05:40:08-08:00"
+ }
+}

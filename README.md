@@ -11,7 +11,7 @@ It is for anyone who keeps long instruction docs for agents, such as a `SKILL.md
 - `AGENTS.md`: instructions for an agent working on this repository, and `CLAUDE.md`, which points Claude Code to it.
 - `tools/`: the checker (`check.py` and its library `editcheck.py`), the push gate and its checks, the planted-defect check, the similarity tool, the self-update tool and the tests.
 - `hooks/pre-commit`: a git hook that runs the checks and the tests.
-- `.github/workflows/ci.yml`: continuous integration that runs the same checks on every push.
+- `.github/workflows/ci.yml`: the continuous integration workflow. It runs the same checks on every push.
 
 ## Install
 
@@ -35,7 +35,11 @@ A domain doc is a skill or rule doc about one subject. It binds to edit-skill an
 1. Add one sentence near the doc's editing section: "Edits to this doc follow [edit-skill](https://github.com/laipn/edit-skill/blob/main/SKILL.md)."
 2. Add a trigger table for the doc's own events, with a "How to notice" column, linking to edit checks by their anchors, such as `SKILL.md#reader-check`.
 3. Name the detector of a hand fix, which is a change to an output that the doc's own rules did not produce.
-4. Give the settings the tools read from the doc: the push gate recipe, the review log file, the review timing, the doc's own check ids, the acronyms it allows, the names it keeps in capitals and its tool sections.
+4. Give the settings the tools read from the doc. They are:
+   - the push gate recipe and the review log file;
+   - the review timing and the doc's own check ids;
+   - the acronyms it allows and the names it keeps in capitals;
+   - its tool sections.
 5. Give the doc a checker that imports `tools/editcheck.py` and adds the doc's own checks. Load edit-skill from a pinned copy inside the doc's repository, or from a sibling checkout, and say which.
 
 Run the generic checks on any doc:

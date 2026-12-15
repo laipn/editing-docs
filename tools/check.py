@@ -117,6 +117,9 @@ def main(argv=None):
     else:
         found += [f for f in ec.pr11_checks(L, ec.GENERIC_IDS, a.doc, rules_start='\x00', rules_end='\x00')]
     found += ec.recipe_placement_findings(L)
+    pred = pred if a.step_sections == 'prolog' else None
+    found += ec.prose_limit_warnings(L, is_step_section=pred)
+    found += ec.subject_first_warnings(L)
     kept, supp = ec.apply_suppressions(L, found, ec.GENERIC_IDS)
     seen = set(); final = []
     for f in kept:

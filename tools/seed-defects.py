@@ -12,6 +12,7 @@ The scratch copy never goes back into the real doc, and the passes never read th
 """
 import argparse, datetime, json, os, random, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editcheck
 from passlib import lf, sha_text, sections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib.util
@@ -19,7 +20,7 @@ _s = importlib.util.spec_from_file_location("pass_assist", os.path.join(os.path.
 PA = importlib.util.module_from_spec(_s); _s.loader.exec_module(PA)
 
 CATALOG = {  # pass -> defect types
- "Scripted check": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "trigger-unlisted", "trigger-unknown-check"],
+ "Scripted check": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "long-paragraph", "chained-sentence", "far-subject", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "trigger-unlisted", "trigger-unknown-check"],
  "Similarity check": ["reworded-duplicate"],
  "Consistency check": ["conflicting-number"],
  "Reader check": ["missing-input"],
@@ -44,7 +45,14 @@ def reword(s):
         core = re.sub(r"^\W+|\W+$", "", tok)
         if core.lower() in SYN and not tok.startswith(("[", chr(96))): out.append(tok.replace(core, SYN[core.lower()]))
         else: out.append(tok)
-    return " ".join(out)
+    r = " ".join(out)
+    if r == s:
+        # a sentence with no synonym still has to differ from its source, or the plant is a verbatim copy
+        w = s.split(" ")
+        if len(w) >= 6: w = w[:2] + w[3:4] + w[2:3] + w[4:]
+        r = " ".join(w)
+        if r == s: r = s.rstrip(".") + ", as noted."
+    return r
 
 def candidates(text, secs):
     pl = PA.prose_lines(text); res = []
@@ -129,6 +137,17 @@ def plant(a):
                     if not tgt: skip(name, ty, "the doc has no anchored item that can carry a second anchor")
                     i = rng.choice(tgt); l2 = re.sub(r'^(\s*(?:- )?<a id="([^"]+)"></a>)', lambda m: m.group(1) + '<a id="%s-old"></a>' % m.group(2), L[i], count=1)
                     edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
+                elif ty in ("long-paragraph", "chained-sentence", "far-subject"):
+                    # place only where the prose checks read: outside Recipe, Diagram and Changelog blocks, tables and code
+                    ok = set()
+                    for kind, st0, ix in editcheck.prose_blocks(L):
+                        ok.update(i + 1 for i in ix)
+                    cs = [c for c in cand if c[0] in ok and c[0] not in used]
+                    if not cs: skip(name, ty, "the doc has no prose line outside its recipe blocks where a defect can be placed")
+                    n, t, ind = rng.choice(cs)
+                if ty == "long-paragraph": txt = "The editor opens the draft and checks the first clip. The editor then reads the captions on the draft. After that the editor saves the draft and closes it. The editor writes a note about the draft in the log. Finally the editor moves on to the next draft in the list."
+                elif ty == "chained-sentence": txt = "The editor opens the draft, the editor checks the captions, the editor saves the draft, and the editor closes the draft."
+                elif ty == "far-subject": txt = "The editor who opens the draft after the long export of the last build saves the captions."
                 elif ty == "may-word": txt = "The editor may run this step again whenever the result looks wrong."
                 elif ty == "hedge-word": txt = "This part is basically a bit loose and roughly right most of the time."
                 elif ty == "filler-opener": txt = "It is important to keep in mind that this part of the doc matters for the whole build."

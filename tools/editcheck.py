@@ -305,8 +305,10 @@ GENERIC_IDS.update(C8_KINDS)
 GENERIC_IDS.update({'redundant-link': 'finding: redundant link', 'bare-this': 'finding: bare this', 'nested-parentheses': 'finding: nested parentheses',
                     'spelled-out-duration': 'finding: spelled-out duration', 'heading-collision': 'finding: heading collision',
                     'missing-enforcer': 'finding: missing enforcer', 'unknown-enforcer': 'finding: unknown enforcer', 'judgment-is-mechanical': 'finding: judgment is mechanical',
-                    'bad-suppression': 'finding: bad suppression', 
-                    'trigger-table-mismatch': 'finding: trigger table mismatch', 'bad-link': 'finding: bad link', 'recipe-placement': 'finding: recipe placement'})
+                    'bad-suppression': 'finding: bad suppression',
+                    'trigger-table-mismatch': 'finding: trigger table mismatch', 'bad-link': 'finding: bad link', 'recipe-placement': 'finding: recipe placement',
+                    'paragraph-too-long': 'finding: paragraph too long', 'sentence-chains-too-much': 'finding: sentence chains too much',
+                    'subject-far-from-verb': 'finding: subject far from verb'})
 
 def apply_suppressions(lines, warnings, names=None):
     names = GENERIC_IDS if names is None else names
@@ -690,4 +692,465 @@ def recipe_placement_findings(L):
             shared_ok = pos[0] == 'shared' or pos[0] == 'under-or-end'
             if not shared_ok:
                 out.append('finding: recipe placement: line %d: %s is linked by %d checks, so it stays in the Recipe block at the end of its group' % (line, a, n))
+    return out
+
+
+# ---- prose checks: block scanner, verb lists and heuristic parser (standard library only)
+import re
+FENCE = '```'
+SKIPPED = ('Recipe', 'Diagram', 'Changelog')
+LIST = re.compile(r'^\s*([-*+]|\d+[.)])\s')
+def prose_blocks(L):
+    """Yield (kind, start_index0, [line indices]) for prose paragraphs, list items (with continuation lines), skipping code, tables, headings, html, and Recipe/Diagram/Changelog details."""
+    out = []
+    fence = False; stack = []; pending = False
+    cur = None
+    def close():
+        nonlocal cur
+        if cur: out.append(cur); cur = None
+    i = 0
+    while i < len(L):
+        l = L[i]; st = l.strip()
+        if st.startswith(FENCE):
+            fence = not fence; close(); i += 1; continue
+        if fence:
+            i += 1; continue
+        if st.startswith('<details'):
+            stack.append(None); pending = '<summary>' not in st
+        if pending and not st.startswith('<details') and st:
+            pending = False
+        m = re.search(r'<summary>(.*?)</summary>', st)
+        if m and stack and stack[-1] is None:
+            stack[-1] = m.group(1).strip()
+        n = st.count('</details>')
+        if st.startswith('<details') or '<summary>' in st or st.startswith('</details>'):
+            for _ in range(n):
+                if stack: stack.pop()
+            close(); i += 1; continue
+        for _ in range(n):
+            if stack: stack.pop()
+        if any(s in SKIPPED for s in stack) or not st or st.startswith(('#', '|', '<', '<!--')):
+            close(); i += 1; continue
+        if LIST.match(l):
+            close(); cur = ['list', i, [i]]
+        elif cur is not None and cur[0] == 'list' and (l.startswith('  ') or l.startswith('\t')):
+            cur[2].append(i)
+        elif cur is not None and cur[0] == 'para':
+            cur[2].append(i)
+        else:
+            close(); cur = ['para', i, [i]]
+        i += 1
+    close()
+    return out
+
+AUX = set("is are was were be been being am has have had do does did can could will would shall should must might may cannot isn't aren't wasn't weren't hasn't haven't hadn't doesn't don't didn't can't couldn't won't wouldn't shouldn't mustn't".split())
+BASE = set('''shape capture voice badge remix cache balance reframe base narrow convert widen report record add agree allow answer appear apply approve archive ask bake become begin belong bind blend block blur bounce break bridge bring build burn call cancel carry catch center change check choose cite claim clean clear click clone close code collapse collect combine come compare complete compress confirm connect consider continue copy corroborate corroborates cost count cover create crop cross cut decide decode defer define delete deliver demand depend describe detect differ disagree disqualify dissolve divide draft drag draw dress drive drop duck earn edit enact encode end enhance escalate estimate exist exit explain export extend fail fall feed feel fill find finish fire fit fix flag flicker fold follow force form frame free freeze gain garble gate get give go grade group grow guard guess hand handle happen hear hide hit hold hook identify ignore import include inspect install intend interact intercut invent join judge jump keep kill know label lack land lay lead leave let letterbox limit link list live load lock log look lose lower make map mark mask match matter mean measure meet mention merge mind miss mix monitor move mux name narrate need nest note notice offer omit open order outline overlay overwrite own pack pad pair pan parse pass paste patch pause pay pick pin place plan plant play point polish poll pop pose present print propose prove publish pull purge push put rank rate reach read rebuild recompute record recount redo reduce reframe refuse relink remain remember remove rename render repeat replace reply report request require rerun reset resolve restate restore retain return reuse review rewrite roll rotate run sample save say scale scan score script search see seem select send separate serve set settle share shift shoot shorten show shrink shuffle silence sit skip slow snap sort sound speak spell split stand start state stay step stop store stream stretch strip style succeed suggest suit summarize swap switch sync tag take talk target tease tell test tie time touch trace track trade transcribe treat trigger trim trip trust try turn unload update upload use vary verify wait walk want warn watch weaken weigh win work wrap write yield zoom gain generate grade happen land load prove seed sign sort suppress trail'''.split())
+IRREG = set('''became begun bound broke broken brought built burnt came caught chose chosen clung cost cut dealt done drew drawn drove driven fell felt fit fled flew flung forgot found froze gave given gone got gotten grew grown had heard held hid hidden hit kept knew known laid lain lay led left lent let lit lost made meant met mistaken overtook paid put ran read rode rose sang sat saw seen sent set shook shot shown shrank shut slid sold sought spat sped spent split spoke spoken spread stood stolen stuck swung swept swam taken taught thought threw thrown told took tore torn understood undertook upset woke won wore worn wrote written arose beaten bent bit bitten blown bore born broken clung crept dug fed fled flung forbid forgotten hung knelt lain leapt lent lit mistaken pled proven rung shone shod sown spun striven strung striven strung striven'''.split())
+def forms(b):
+    out = {b}
+    if b.endswith('e'):
+        out |= {b+'s', b+'d', b[:-1]+'ing'}
+    elif b.endswith('y') and b[-2] not in 'aeiou':
+        out |= {b[:-1]+'ies', b[:-1]+'ied', b+'ing'}
+    elif len(b) > 2 and b[-1] not in 'aeiouwxy' and b[-2] in 'aeiou' and b[-3] not in 'aeiou' and b in ('stop','drop','trim','snap','fit','plan','step','ship','wrap','map','pop','crop','shop','pin','scan','refer','prefer','permit','commit','occur','blur','stir','chat','cut','set','put','let','run','split','shut','bid','rid'):
+        out |= {b+'s', b+b[-1]+'ed', b+b[-1]+'ing'}
+    else:
+        out |= {b+'s', b+'ed', b+'ing'}
+    if b.endswith(('s','x','z','ch','sh','o')): out.add(b+'es')
+    return out
+BASE = set(BASE) | set('redraw level shortlist'.split())
+VERBS = set(AUX) | set(IRREG)
+for b in BASE: VERBS |= forms(b)
+# words that are verbs in form but mostly nouns here are handled by context in the parser
+NOT_VERB = set('''cuts clips captions frames jobs steps rules checks lines names words files lists records marks notes scenes shots beats chains edits links calls changes logs tracks joins scores points flags labels parts picks drops moves runs sets shows ends starts forms places needs holds sounds looks talks means uses counts limits matches'''.split())
+
+DET = set('the a an this that these those its their his her our your my each every any some no all both either neither one another such'.split())
+PRON = set('it they he she we you i who which what there someone something anyone anything everyone everything nobody nothing'.split())
+POSS = set("its their his her our your my one's".split())
+PREP = set('of in on at by for from with to into onto under over above below after before between through during within without beside besides against across along around near about than as per via upon off'.split())
+SUB = set('when if unless because while where whether although though since until once before after as whereas that which who whom whose why how'.split())
+ADV_SKIP = set('then also never always only still just often usually optionally otherwise instead already now again first next finally'.split())
+def words(s):
+    return [w for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9'\u2019_-]*|CODE", s)]
+def norm(w): return w.lower().strip("'\u2019")
+def is_verb_form(w):
+    n = norm(w)
+    return n in VERBS
+def is_finite(toks, i):
+    """toks: list of words; is toks[i] a finite verb (not participle used as adjective, not noun)?"""
+    w = norm(toks[i]); prev = norm(toks[i-1]) if i > 0 else ''
+    nxt = norm(toks[i+1]) if i + 1 < len(toks) else ''
+    if w in AUX: 
+        return True
+    if w not in VERBS: return False
+    if prev in DET or prev in POSS or prev in ('of',):
+        # 'the cuts', 'its runs' -> noun
+        return False
+    if prev == 'to' and w not in AUX: return False  # infinitive
+    if prev in ('a', 'an'): return False
+    return True
+def strip_lead(s):
+    s = s.strip()
+    s = re.sub(r'^[-*+]\s+', '', s)
+    return s
+def split_label(s):
+    m = re.match(r'^\s*(?:<a id="[^"]*"></a>)?\s*[^:.;!?]{1,70}\(([^()]|\([^()]*\))*\)\s*:\s*', s)
+    if m: return s[m.end():], m.group(0)
+    m = re.match(r'^\s*(?:[-*+]\s+|\d+[.)]\s+)?' + chr(96) + '[^' + chr(96) + ']{1,60}' + chr(96) + r'\s*:\s+', s)
+    if m: return s[m.end():], m.group(0)
+    return split_label_old(s)
+def split_label_old(s):
+    """Remove a leading bold label like '**Roles:**' or 'Roles:' """
+    m = re.match(r"^\s*(?:<a id=\"[^\"]*\"></a>)?\s*\*\*([^*]{1,80}?)\*\*\s*:?\s*", s)
+    if m: return s[m.end():], m.group(1)
+    m = re.match(r"^\s*([A-Z][\w '/-]{0,40}):\s+(?=[A-Z\x60\"(])", s)
+    if m and len(m.group(1).split()) <= 5: return s[m.end():], m.group(1)
+    m = re.match(r"^\s*([A-Z][\w '/-]{0,40}):\s+(?=[a-z])", s)
+    if m and len(m.group(1).split()) <= 4: return s[m.end():], m.group(1)
+    return s, None
+
+def strip_front(toks):
+    """Drop leading adverbials: fronted subordinate clauses and prepositional phrases ending at a comma, leading adverbs."""
+    # toks carries punctuation markers ',' as separate tokens
+    changed = True
+    while changed and toks:
+        changed = False
+        while toks and norm(toks[0]) in ADV_SKIP:
+            toks = toks[1:]; changed = True
+        if toks and toks[0] == ',': toks = toks[1:]; changed = True; continue
+        if toks and norm(toks[0]) in SUB | PREP and ',' in toks[:25]:
+            k = toks.index(',')
+            toks = toks[k+1:]; changed = True
+    return toks
+
+
+REL = ('which', 'who', 'whose', 'whom')
+def partic(w):
+    n = norm(w)
+    return n.endswith('ed') or n.endswith('en') or n in ('built','kept','found','made','held','left','given','written','set','cut','put','lost','known','shown','drawn','done','seen','sent','taken','broken','chosen','split','read','bound','frozen','hidden')
+def sv_gap(s):
+    s, lab = split_label(s)
+    s = re.sub(r'\([^()]*\)', ' ', s)
+    s = re.sub(r'\([^()]*\)', ' ', s)
+    toks = re.findall(r"[,:]|[A-Za-z0-9][A-Za-z0-9'\u2019_-]*|CODE", s)
+    toks = strip_front([t for t in toks if t != ':'])
+    if not toks: return None
+    first = norm(toks[0])
+    if first in ("don't", 'never', 'always') or (first in VERBS and first not in AUX and first not in PRON and first not in DET and not (len(toks) > 1 and norm(toks[1]) in DET)):
+        if first.endswith('s') and first not in ('does',) and len(toks) > 1 and norm(toks[1]) not in DET and first not in AUX:
+            pass  # 'Cuts are ...' : a plural noun subject
+        else:
+            return (0, None, toks[0])
+    rel = 0
+    lastsep = -1
+    for i, t in enumerate(toks):
+        n = norm(t)
+        if t == ',':
+            rel = 0; lastsep = i; continue
+        if n in REL and i > 0:
+            rel = 1; continue
+        if rel: continue
+        if not is_finite(toks, i): continue
+        prev = norm(toks[i-1]) if i > 0 else ''
+        nxt = norm(toks[i+1]) if i + 1 < len(toks) else ''
+        # reduced participle right after a comma or at the start of a phrase: 'found once', 'styled from'
+        if partic(t) and n not in AUX and (i == 0 or toks[i-1] == ',') and nxt not in ('', ) and not (nxt in ('by',) ):
+            # participle clause; unless followed by nothing meaningful
+            if nxt in PREP or nxt in ('once', 'in', 'from', 'with', 'as', 'for', 'to', 'on', 'at', 'before', 'after', 'when', 'and', 'or'):
+                continue
+        # a noun that is also a verb, followed by a verb: 'the consistency check covers'
+        if i + 1 < len(toks) and is_finite(toks, i + 1) and n not in AUX and norm(toks[i+1]) not in ('and', 'or'):
+            if prev not in PRON and not (prev.endswith('ly')):
+                continue
+        # count words between subject head and verb; subject starts at 0
+        gap = gap_from_head(toks[:i])
+        return (max(gap, 0), ' '.join(toks[:i]), t)
+    return None
+
+QUANT = set('one two three four five six seven eight nine ten several many few more most fewer less both all each every any some no its their his her our'.split())
+def gap_from_head(subj):
+    ws = [x for x in subj if x != ',']
+    if not ws: return 0
+    k = 0
+    # leading conjunctions
+    while k < len(ws) and norm(ws[k]) in ('and', 'or', 'but', 'so', 'then', 'also'): k += 1
+    if k >= len(ws): return 0
+    n0 = norm(ws[k])
+    if n0 in PRON or ws[k] == 'CODE' or ws[k][:1].isupper() and k == 0 and n0 not in DET and n0 not in QUANT and not n0.startswith('`'):
+        if n0 in PRON or ws[k] == 'CODE':
+            return len(ws) - k - 1
+    if n0 in DET or n0 in QUANT or n0 in POSS:
+        k += 1
+        # skip adjectives/noun modifiers up to the head: take the first noun; nouns that precede another noun are modifiers
+        while k < len(ws) and (norm(ws[k]).endswith('ly') or norm(ws[k]) in ('very', 'more', 'most', 'other', 'same', 'own', 'new', 'old', 'first', 'last', 'next', 'whole', 'only')):
+            k += 1
+        # compound noun: if next word is a noun and the word after it is not a preposition/verb... choose the last noun before a preposition, verb, or relative
+        j = k
+        while j + 1 < len(ws) and norm(ws[j+1]) not in PREP and norm(ws[j+1]) not in ('that', 'which', 'who', 'whose', 'and', 'or') and not is_finite(ws, j+1) and ws[j+1] != ',':
+            j += 1
+        k = j
+    return max(0, len(ws) - k - 1)
+
+
+def toks_of(s):
+    s = re.sub(r'\([^()]*\)', ' ', s)
+    s = re.sub(r'\([^()]*\)', ' ', s)
+    return re.findall(r"[,;:]|[A-Za-z0-9][A-Za-z0-9'\u2019_-]*|CODE", s)
+
+def mask_depth(s):
+    out = []; d = 0
+    for ch in s:
+        if ch in '([': d += 1
+        if d > 0: out.append(' ' if ch in ',;:' else ch)
+        else: out.append(ch)
+        if ch in ')]': d = max(0, d - 1)
+    return ''.join(out)
+
+def split_clauses(s):
+    """Split a sentence into clauses at top-level ; and :, and at ', and' / ', or' / ' and ' / ' or ' when what follows has its own subject and verb."""
+    s, lab = split_label(s)
+    q = mask_depth(s)
+    pieces = [x for x in re.split(r';', q) if x.strip()]
+    out = []
+    for p in pieces:
+        out += split_coord(p.strip())
+    return out
+
+def has_subject_verb(c):
+    toks = strip_front(toks_of(c))
+    while toks and norm(toks[0]) in ('optionally', 'then', 'also', 'otherwise', 'instead', 'first', 'next', 'never', 'always', 'only'): toks = toks[1:]
+    if not toks or imperative(toks): return bool(toks) and imperative(toks)
+    return bool(finite_positions(toks)) and not (norm(toks[0]) in PREP)
+
+def split_coord(p):
+    parts = re.split(r'(,\s+(?:and|or|but)\s+|\s+(?:and|but)\s+)', p)
+    res = [parts[0]]; seps = []
+    for k in range(1, len(parts), 2):
+        seps.append(parts[k]); res.append(parts[k+1])
+    out = [res[0]]
+    for k, seg in enumerate(res[1:]):
+        if has_subject_verb(out[-1]) and starts_subject(seg) and has_subject_verb(seg):
+            out.append(seg)
+        else:
+            out[-1] = out[-1] + seps[k] + seg
+    return out
+
+def starts_subject(seg):
+    toks = toks_of(seg)
+    while toks and norm(toks[0]) in ('then', 'also', 'never', 'always', 'only', 'optionally'): toks = toks[1:]
+    if not toks: return False
+    n = norm(toks[0])
+    return n in DET or n in PRON or n in ('each', 'every', 'no', 'its', 'their') or toks[0] == 'CODE' or toks[0][:1].isupper()
+
+def finite_positions(toks):
+    res = []; rel = 0; relverb = 0
+    for i, t in enumerate(toks):
+        n = norm(t)
+        if t == ',': rel = 0; relverb = 0; continue
+        if n in REL and i > 0: rel = 1; relverb = 0; continue
+        if n == 'that' and i > 0 and toks[i-1] == ',': rel = 1; relverb = 0; continue
+        if rel:
+            # the relative clause's own verb comes first; a later finite verb after a determiner or pronoun is the main verb
+            if not is_finite(toks, i): continue
+            prev = norm(toks[i-1]) if i > 0 else ''
+            if relverb and prev not in ('and', 'or', 'not', 'never') and prev not in AUX and not prev.endswith('ly'):
+                rel = 0
+            else:
+                relverb = 1; continue
+        if not is_finite(toks, i): continue
+        prev = norm(toks[i-1]) if i > 0 else ''
+        nxt = norm(toks[i+1]) if i + 1 < len(toks) else ''
+        if partic(t) and n not in AUX and (i == 0 or toks[i-1] == ',') and nxt in PREP | set(('once', 'and', 'or', 'when', 'before', 'after')):
+            continue
+        if i + 1 < len(toks) and is_finite(toks, i + 1) and n not in AUX and norm(toks[i+1]) not in ('and', 'or'):
+            if prev not in PRON and not prev.endswith('ly'):
+                continue
+        res.append(i)
+    return res
+
+def imperative(toks):
+    if not toks: return False
+    first = norm(toks[0])
+    if first in ("don't", 'never', 'always'): return True
+    if first in VERBS and first not in AUX and first not in PRON and first not in DET:
+        if first.endswith('s') and len(toks) > 1:
+            return False
+        if len(toks) > 1 and norm(toks[1]) in DET: return False
+        return True
+    return False
+
+NOUNY = set('form own review pass frames check log cuts steps runs marks lines records lists notes rules jumps ends starts forms places needs holds sounds looks talks means uses counts limits matches moves sets shows picks drops calls links changes edits chains beats shots scenes flags labels parts scores points tracks joins logs cover time name file step rule check line word model job clip shot beat chain scene frame track mark note list record edit link call change log join score point part flag label cut run set show pick drop move start end place need hold sound look talk mean use count limit match'.split())
+def clause_gap(c):
+    toks = strip_front(toks_of(c))
+    while toks and norm(toks[0]) in ('optionally', 'then', 'also', 'otherwise', 'instead', 'first', 'next'): toks = toks[1:]
+    if not toks or imperative(toks): return None
+    fp = finite_positions(toks)
+    fp = [i for i in fp if not (norm(toks[i]).endswith('ing') and (i == 0 or norm(toks[i-1]) not in AUX))]
+    # a verb-shaped noun right before the end or before a preposition/conjunction is not the verb
+    def nouny(i):
+        n = norm(toks[i])
+        if n not in NOUNY: return False
+        nxt = norm(toks[i+1]) if i + 1 < len(toks) else ''
+        return nxt == '' or nxt in PREP | set(('and', 'or', ',', ';')) or nxt in ('when', 'so', 'that')
+    fp = [i for i in fp if not noun_use(toks, i)]
+    if not fp: return None
+    i = fp[0]
+    while i > 0 and norm(toks[i-1]) in ('and', 'or') and any(j < i - 1 for j in fp):
+        fp = fp[1:]; i = fp[0]
+    # a clause whose only verb candidates are participles with no auxiliary and no subject pronoun is a fragment
+    if all(partic(toks[j]) and norm(toks[j]) not in AUX for j in fp) and not any(norm(x) in PRON for x in toks[:i]) and not any(norm(x) in AUX for x in toks):
+        if not any(norm(toks[j]).endswith('s') for j in fp):
+            return None
+    return (gap_from_head(toks[:i]), ' '.join(toks[:i]), toks[i])
+
+def sentence_gap(s):
+    best = None
+    for c in split_clauses(s):
+        g = clause_gap(c)
+        if g and (best is None or g[0] > best[0]): best = g + (c,)
+    return best
+
+AMBIG = set('form own review pass frames check log cuts steps runs marks lines records lists notes rules jumps ends starts forms places needs holds sounds looks talks means uses counts limits matches moves sets shows picks drops calls links changes edits chains beats shots scenes flags labels parts scores points tracks joins logs cover time name file step rule line word model job clip shot beat chain scene frame track mark note list record edit link call change join score point part flag label cut run set show pick drop move start end place need hold sound look talk mean use count limit match pop trip track count answer left jump draft report base share split range order test play land rest fit plant seed sign trail miss fall hit rise cost dress color style cue hook land light name note plant run state silence trim voice badge box chat clip code copy crop dance drive drop duck fade fill filter fix flag frame gain guard guess hand hash head host image index key label land level limit link list log loop map mark match mix model name note order pack pair pan pause peak phrase place plan plant point pool post push rank rate record render reply report rest review roll sample score script search seed share shift shot sign silence snap sort sound space spot stage state step store stream stretch strip style tag test time title trace track trade treat trigger trim turn type view wait watch work wrap zoom blur boost break bridge cast catch cause center claim clean click close cloud club code cold copy corner cost count cover craft crop cue dance date defect demand detail dip doubt draft dress drive drop duck edit end exchange export fade fall feed fill find fire fit fix flag flow fold force form frame free gain gate grade group guard guess hand hash head hit hold hook host idle image index joke judge jump key label land lead leave level light limit line link list load lock log look loop loss map mark mask match mean measure miss mix moan model mood motion move name need note offer open order outfit pack pad pair pan part pass pause peak phrase pick place plan plant play point pool pose post present print proof pull push question rank rate reach record render reply report request rest result review rewrite roll rule run sample scale scan score script search seed sense set share shift shot show side sign silence skip snap sort sound space speed split spot stage start state step stock stop store stream stretch strip style suit tag talk target test text time tip title tool top touch trace track trade trail treat trick trim trip trust try turn twist type use value view voice wait walk watch wave win wish word work wrap zoom'.split())
+def noun_use(toks, i):
+    n = norm(toks[i])
+    prev = norm(toks[i-1]) if i > 0 else ''
+    if i == 0: return False
+    if partic(prev) and prev not in AUX and n.endswith('s') and n not in VERBS: return True
+    if n not in AMBIG or n in AUX: return False
+    if prev in PRON or prev in AUX or prev.endswith('ly') or prev in ('not', 'never', 'always', 'also', 'only', 'then', 'still'): return False
+    if prev in DET or prev in POSS: return True
+    if partic(prev) and prev not in AUX: return True  # 'its snapped times'
+    if partic(n) and n not in AUX and i + 1 < len(toks) and norm(toks[i+1]) in ('or', 'and', 'out') and prev not in PRON:
+        return True  # 'kept or omitted', 'kept or left out': participles used as modifiers
+    # preceded by an adjective or a noun modifier
+    if n.endswith('s') and not partic(n) and prev not in DET and prev not in POSS and prev not in ('short', 'long', 'dark', 'new', 'old', 'same', 'other', 'first', 'last', 'next', 'main'):
+        return False  # 'job runs', 'clip stays': a third-person verb after its subject noun
+    if prev in AMBIG or prev.endswith(('ed', 'ing', 'y', 'al', 'ous', 'ive', 'ful', 'less')) or prev in ('short', 'long', 'dark', 'new', 'old', 'same', 'own', 'other', 'first', 'last', 'next', 'main', 'full', 'whole', 'final', 'local', 'shared', 'single', 'small', 'big', 'real', 'bad', 'good', 'best', 'one', 'two', 'three'):
+        return True
+    nxt = norm(toks[i+1]) if i + 1 < len(toks) else ''
+    if prev[:1].isupper() or toks[i-1] == 'CODE': return True
+    return False
+
+
+def chain_items(s):
+    s, lab = split_label(s)
+    q = mask_depth(s)
+    parts = re.split(r'(;|,|\b(?:and|or)\b)', q)
+    segs = [parts[0]]; seps = []
+    for k in range(1, len(parts), 2):
+        seps.append(parts[k]); segs.append(parts[k+1])
+    segs = [x.strip() for x in segs]
+    def verb(x):
+        t = toks_of(x)
+        return bool(finite_positions(t)) or imperative(strip_front(t))
+    def subj_start(x):
+        t = toks_of(x)
+        while t and norm(t[0]) in ('then', 'also', 'never', 'always', 'only', 'optionally', 'not'): t = t[1:]
+        if not t: return False
+        return starts_subject(' '.join(t)) or imperative(t)
+    n = 1; why = []
+    for k, sep in enumerate(seps):
+        left = segs[k]; right = segs[k+1] if k+1 < len(segs) else ''
+        # left context: the clause so far
+        if sep == ';':
+            n += 1; why.append(';'); continue
+        if sep == ',':
+            r0 = norm(right.split()[0]) if right.split() else ''
+            if r0 in ('and', 'or'):
+                continue  # Oxford comma: the conjunction is counted instead
+            if verb(left) and subj_start(right) and verb(right):
+                n += 1; why.append(',| ' + right[:25])
+            continue
+        # and / or
+        if verb(right) and (subj_start(right) or imperative(strip_front(toks_of(right)))):
+            # the left must contain a verb too, otherwise it's a list of noun phrases
+            if verb(' '.join(segs[:k+1])):
+                n += 1; why.append(sep + '| ' + right[:25])
+    return n, why
+
+
+# ---------------------------------------------------------------- prose checks (Lai, 2026-12-15 05:01 PT)
+# Length limits: a prose paragraph, bullet or numbered step over PARAGRAPH_MAX_SENTENCES sentences or
+# PARAGRAPH_MAX_WORDS words gives "paragraph too long"; a sentence over SENTENCE_MAX_WORDS words anywhere in the
+# prose, not only in numbered steps, gives "sentence too long".
+# Subject-first: a sentence that chains more than CHAIN_MAX_ITEMS items or clauses gives "sentence chains too much";
+# a clause with more than SUBJECT_VERB_MAX_GAP words between its subject head and its main verb gives
+# "subject far from verb". Both parse with the heuristics below (no parser package).
+PARAGRAPH_MAX_SENTENCES = 4
+PARAGRAPH_MAX_WORDS = 80
+CHAIN_MAX_ITEMS = 3
+SUBJECT_VERB_MAX_GAP = 8
+
+def _pc_clean(t):
+    t = re.sub(r'<a id="[^"]*"></a>', '', t)
+    t = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', t)
+    t = re.sub(r'`([^`]*)`', lambda m: 'CODE' if (' ' in m.group(1) or ',' in m.group(1) or ';' in m.group(1)) else m.group(1), t)
+    t = re.sub(r'<[^>]+>', ' ', t)
+    t = t.replace('**', '')
+    t = re.sub(r'"[^"\n]*"', lambda m: m.group(0).replace(',', '\u201a').replace(';', '\u037e'), t)
+    t = re.sub(u'\u201c[^\u201d]*\u201d', lambda m: m.group(0).replace(',', '\u201a').replace(';', '\u037e'), t)
+    return t
+
+def _pc_sentences(t):
+    return [p for p in re.split(r'(?<=[.!?])\s+(?=[A-Z\x60"(\[]|\*\*)', t) if p.strip()]
+
+def _pc_step_lines(lines, is_step_section=None):
+    """Line numbers (1-based) whose sentences step_size_warnings already counts."""
+    out = set()
+    heads = [i for i, l in enumerate(lines) if re.match(r'#{3,6} ', l)]
+    for k, s in enumerate(heads):
+        e = heads[k + 1] if k + 1 < len(heads) else len(lines)
+        body = lines[s + 1:e]
+        if is_step_section is not None and not is_step_section(body):
+            continue
+        if not any(re.match(r'\s*\d+\. ', l) for l in body):
+            continue
+        for off, l in _step_kept_lines(body):
+            out.add(s + 2 + off)
+    return out
+
+def prose_limit_warnings(lines, is_step_section=None):
+    out = []
+    fm = bool(lines) and lines[0].strip() == '---'
+    covered = _pc_step_lines(lines, is_step_section)
+    for kind, s, ix in prose_blocks(lines):
+        if fm and s == 0:
+            continue
+        t = ' '.join(lines[i].strip() for i in ix)
+        if kind == 'list':
+            t = re.sub(r'^([-*+]|\d+[.)])\s+', '', t)
+        tp = re.sub(r'\s*Enforced by:.*$', '', t)
+        tp = re.sub(r'\s*Runs when:[^.]*\.\s*$', '', tp)
+        ss = _pc_sentences(tp)
+        w = _sentence_words(tp)
+        if len(ss) > PARAGRAPH_MAX_SENTENCES or w > PARAGRAPH_MAX_WORDS:
+            what = 'paragraph' if kind == 'para' else ('numbered step' if re.match(r'\s*\d+[.)] ', lines[s]) else 'bullet')
+            out.append('finding: paragraph too long: line %d: %s: %d sentences, %d words; limits %d sentences and %d words; split it or turn its parallel parts into a list' % (s + 1, what, len(ss), w, PARAGRAPH_MAX_SENTENCES, PARAGRAPH_MAX_WORDS))
+        for ln in ix:
+            if ln + 1 in covered:
+                continue
+            for p in re.split(r'(?<=[.;!?])\s+(?=[A-Z\x60"(\[]|\*\*)', lines[ln]):
+                pw = _sentence_words(p)
+                if pw > SENTENCE_MAX_WORDS:
+                    out.append('finding: sentence too long: line %d: prose: %d words, over %d: %s' % (ln + 1, pw, SENTENCE_MAX_WORDS, p.strip()[:80]))
+    return out
+
+def subject_first_warnings(lines):
+    out = []
+    fm = bool(lines) and lines[0].strip() == '---'
+    for kind, s, ix in prose_blocks(lines):
+        if fm and s == 0:
+            continue
+        t = ' '.join(lines[i].strip() for i in ix)
+        if kind == 'list':
+            t = re.sub(r'^([-*+]|\d+[.)])\s+', '', t)
+        t = _pc_clean(t)
+        for p in _pc_sentences(t):
+            p = p.strip()
+            n, why = chain_items(p)
+            if n > CHAIN_MAX_ITEMS:
+                out.append('finding: sentence chains too much: line %d: %d items or clauses chained, over %d: %s' % (s + 1, n, CHAIN_MAX_ITEMS, p[:90]))
+            g = sentence_gap(p)
+            if g and g[0] > SUBJECT_VERB_MAX_GAP:
+                out.append('finding: subject far from verb: line %d: %d words between the subject and "%s", over %d: %s' % (s + 1, g[0], g[2], SUBJECT_VERB_MAX_GAP, p[:90]))
     return out

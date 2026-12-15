@@ -1,6 +1,8 @@
 # Triggers
 
-The triggers of this repository, in the table format of [agent-trigger](https://github.com/laipn/agent-trigger/blob/main/docs/model.md). `tools/check_triggers.py` checks that every row resolves and that the skill claims only these triggers. The rules each doc event runs are listed in the [trigger index](SKILL.md#triggers) of `SKILL.md`. In the Enforcement column, a VCS hook is a hook of the version control system (VCS), such as a git hook or a continuous integration job.
+This file lists the triggers of this repository, in the table format of [agent-trigger](https://github.com/laipn/agent-trigger/blob/main/docs/model.md).
+
+`tools/check_triggers.py` confirms that every row resolves and that the skill claims only these triggers. The rules each doc event runs are listed in the [trigger index](SKILL.md#triggers) of `SKILL.md`. In the Enforcement column, a VCS hook is a hook of the version control system (VCS), such as a git hook or a continuous integration job.
 
 | Trigger | Event | Condition | Action | Enforcement |
 | --- | --- | --- | --- | --- |

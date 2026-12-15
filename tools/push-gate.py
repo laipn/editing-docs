@@ -45,7 +45,7 @@ def git(repo, *args):
     return r.returncode, r.stdout.strip()
 def sha(b): return hashlib.sha256(b).hexdigest()
 
-TYPE_TO_ID = {"long-sentence": "sentence-too-long", "may-word": "avoid-may", "hedge-word": "hedge-word", "redundant-link": "redundant-link", "bare-this": "bare-this",
+TYPE_TO_ID = {"long-sentence": "sentence-too-long", "long-paragraph": "paragraph-too-long", "chained-sentence": "sentence-chains-too-much", "far-subject": "subject-far-from-verb", "may-word": "avoid-may", "hedge-word": "hedge-word", "redundant-link": "redundant-link", "bare-this": "bare-this",
               "nested-parentheses": "nested-parentheses", "spelled-duration": "spelled-out-duration", "missing-enforcer": "missing-enforcer",
               "unknown-enforcer": "unknown-enforcer", "judgment-mechanical": "judgment-is-mechanical", "duplicate-heading": "heading-collision", "near-duplicate-heading": "heading-collision",
               "trigger-unlisted": "trigger-table-mismatch", "trigger-unknown-check": "trigger-table-mismatch"}

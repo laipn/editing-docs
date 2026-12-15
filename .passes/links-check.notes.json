@@ -1,0 +1,59 @@
+{
+ "pass": "Links check",
+ "doc_sha256": "f511ea45a9ee0127e4f43e806d1c5f5990d0f88645e3534dbaf88df32a28bfd4",
+ "scope": "whole",
+ "sections_in_scope": 10,
+ "ran_at": "2026-12-15T05:40:16-08:00",
+ "entries": {
+  "binding-a-domain-doc": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "self-update": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "triggers": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "edit-process": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "prose": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "structure": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "links-and-terms": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "review-checks": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "push-and-proof": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  },
+  "glossary": {
+   "result": "checked, nothing found",
+   "note": "Read every link in the doc. The scripted check gives no bad link finding, and the new recipe link resolves.",
+   "basis": "read"
+  }
+ }
+}

@@ -1,0 +1,72 @@
+{
+ "pass": "Scripted check",
+ "doc_sha256": "f511ea45a9ee0127e4f43e806d1c5f5990d0f88645e3534dbaf88df32a28bfd4",
+ "tool": "check.py",
+ "tool_sha256": "85079cb2179a6142d13dfcc6e288d3827ad66a5bf6197c2e6dfb4cd8e93ad827",
+ "tool_version": null,
+ "exit_code": 0,
+ "findings": 0,
+ "findings_line": 0,
+ "diagram_findings": 0,
+ "suppressions": {},
+ "ran_at": "2026-12-15T05:36:56-08:00",
+ "pre_fix_by_check": {
+  "readability-recipe-out-of-date": 1,
+  "paragraph-too-long": 17,
+  "sentence-too-long": 2,
+  "sentence-chains-too-much": 11,
+  "subject-far-from-verb": 9
+ },
+ "pre_fix_line_hashes": {
+  "readability-recipe-out-of-date": [
+   "58b63e273b96"
+  ],
+  "paragraph-too-long": [
+   "5bc020820c5e",
+   "4e54acd97269",
+   "30ff2ad36e51",
+   "ff7eefff2de9",
+   "1f593ce79873",
+   "37d2f75fc21a",
+   "befd24e6f4b8",
+   "639d96e2da53",
+   "2d20f29c26bb",
+   "45f5b69b0afc",
+   "3012c1cc15b0",
+   "dfa866ebdcb6",
+   "c3d3847decae",
+   "394a6aa02576",
+   "23c45868a3af",
+   "a3c9d6a9c739",
+   "7570ace7f4f1"
+  ],
+  "sentence-too-long": [
+   "394a6aa02576",
+   "7117492e6bba"
+  ],
+  "sentence-chains-too-much": [
+   "7b7670ba339d",
+   "b98357d5e0aa",
+   "bd3f52a4d262",
+   "280753ce3d39",
+   "9e733a24bdef",
+   "4cfaae18db6e",
+   "45f5b69b0afc",
+   "3012c1cc15b0",
+   "394a6aa02576",
+   "394a6aa02576",
+   "01e222cdfeee"
+  ],
+  "subject-far-from-verb": [
+   "33f62cea5a95",
+   "4149f3f8f27a",
+   "f435ddd6443a",
+   "952168b8d763",
+   "dfa866ebdcb6",
+   "89b58ce48ae1",
+   "a3c9d6a9c739",
+   "606c26810258",
+   "f28ec5e21195"
+  ]
+ }
+}

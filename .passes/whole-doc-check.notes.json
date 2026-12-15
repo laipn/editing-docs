@@ -1,0 +1,59 @@
+{
+ "pass": "Whole-doc check",
+ "doc_sha256": "f511ea45a9ee0127e4f43e806d1c5f5990d0f88645e3534dbaf88df32a28bfd4",
+ "scope": "whole",
+ "sections_in_scope": 10,
+ "ran_at": "2026-12-15T05:40:15-08:00",
+ "entries": {
+  "binding-a-domain-doc": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "self-update": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "triggers": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "edit-process": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "prose": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "structure": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "links-and-terms": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "review-checks": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "push-and-proof": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  },
+  "glossary": {
+   "result": "checked, nothing found",
+   "note": "Read the whole doc against the new limits. Every finding was rewritten, and no suppression was added.",
+   "basis": "read"
+  }
+ }
+}

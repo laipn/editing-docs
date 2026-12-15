@@ -15,10 +15,17 @@ A domain doc binds to edit-skill with five parts, all in the domain doc itself.
 - <a id="binding-line"></a>**Binding line:** One sentence near the doc's editing section says that edits to the doc follow edit-skill, and links to this file.
 - <a id="binding-triggers"></a>**Trigger table:** The doc lists its own events in a table shaped like the one in [Triggers](#triggers), with a "How to notice" column. A row links to edit checks by their anchors in this file, such as `SKILL.md#reader-check`, and to the doc's own rules by their anchors in the doc.
 - <a id="binding-detector"></a>**Hand-fix detector:** The doc names what detects a [hand fix](#glossary-hand-fix) of its outputs, such as a log that every hand fix writes or a tag that each job carries. Without a named detector, a hand fix is found only when the agent reports it.
-- <a id="binding-config"></a>**Settings:** The doc gives the settings the shared tools read from it: its push gate [recipe](#glossary-recipe), its review log file, its review timing, its own check ids, the acronyms it allows, the names it keeps in capitals and the sections that name tools. A setting the doc leaves out falls back to the recipe in this file.
+- <a id="binding-config"></a>**Settings:** The doc gives the settings the shared tools read from it:
+  - its push gate [recipe](#glossary-recipe);
+  - its review log file;
+  - its review timing;
+  - its own check ids;
+  - the acronyms it allows;
+  - the names it keeps in capitals;
+  - the sections that name tools. A setting the doc leaves out falls back to the recipe in this file.
 - <a id="binding-checker"></a>**Checker:** The doc's own checker imports `tools/editcheck.py` for the generic checks and adds the checks about its own subject. It loads edit-skill from a pinned copy or a sibling checkout, and the doc says which.
 
-A rule in the domain doc that covers the same ground as an edit check here wins inside that doc, and the domain doc says so beside its rule.
+When a rule in the domain doc covers the same ground as an edit check here, the domain doc's rule wins inside that doc. The domain doc says so beside its rule.
 
 ## Self-update
 
@@ -53,29 +60,52 @@ The self-update trigger is not a rule of the doc, so it has no row here. It is l
 
 ## Edit process
 
-Rules for how an edit is asked for, made, checked and reported.
+Rules for how an edit is asked for, made and checked, and for how it is reported.
 
 - <a id="directive-wording-check"></a>**Directive wording check:** Don't take a directive literally. If its wording seems off, fix the wording yourself when you are confident what was meant, or push back with a suggested better wording when you are not. When adding text the owner dictated, rewrite it to the doc's style, with its guards, defined terms and glossary words, instead of pasting it word for word, and report any change in meaning or scope. Enforced by: judgment (Directive wording check).
 - <a id="edit-pass-check"></a>**Edit-pass check:** Every edit check flags each issue it finds. Fix the issue when the fix is certain. When the fix is unclear, warn the owner instead of changing the text or leaving the issue silently. Enforced by: judgment (Edit-pass check).
-- <a id="tool-details-check"></a>**Tool details check:** Model- and tool-specific details live only in the domain doc's tools sections. The details are model names, versions and checkpoints; settings such as temperature, seed, context size and confidence thresholds; command-line and app names, filters and flags; and app-specific behaviours and workarounds. A rule names the role instead, such as "the local vision model", and can link to a tools section. Enforced by: judgment (Tool details check).
+- <a id="tool-details-check"></a>**Tool details check:** Model- and tool-specific details live only in the domain doc's tools sections. The details are:
+  - model names, versions and checkpoints;
+  - settings such as temperature, seed, context size and confidence thresholds;
+  - command-line and app names, filters and flags;
+  - app-specific behaviours and workarounds.
+
+  A rule names the role instead, such as "the local vision model", and can link to a tools section. Enforced by: judgment (Tool details check).
 - <a id="whole-doc-check"></a>**Whole-doc check:** When you add or change an edit check, in this file or among a domain doc's own editing settings, check the whole doc against it in the same change, and fix every place that doesn't follow it. Before every push, check the whole doc against every edit check, not only the parts that changed. Enforced by: judgment (Whole-doc check).
 - <a id="full-review-scope-check"></a>**Full review scope check:** When you add an edit check, decide whether it does more on a full review than on an edit, such as scanning the whole doc for existing breaks, and write that into the check. An edit check that states no full-review behavior does nothing more on a full review. Enforced by: judgment (Full review scope check).
-- <a id="merge-first-check"></a>**Merge-first check:** Before a new rule or check is added, compare it with the existing rules. If one already covers it, extend that rule instead. If two or more are close, merge them into one rule with parts. If several related rules belong together, group them under a new subsection. Add a new standalone rule only when none of those fits, and say why in the commit's "Edit checks:" line. On a full review it also runs across all existing rules to find merge candidates. Enforced by: judgment (Merge-first check).
-- <a id="anchor-renames-check"></a>**Anchor renames check:** A rename updates every use of the name: headings, labels, links and anchors. When an anchor is renamed, every link to it, in the doc and in every doc the [consistency check](#consistency-check) covers across docs, is updated to the new name, and no alias for the old name is kept. Enforced by: judgment (Anchor renames check).
-- <a id="profile-scope-check"></a>**Profile scope check:** When an edit adds or touches the content of a [profile](#glossary-profile), sort each item. A technical detail moves into the skill, a personal preference stays in the profile, and an item in between goes to the owner, who decides. Never decide a gray item silently. Enforced by: judgment (Profile scope check).
+- <a id="merge-first-check"></a>**Merge-first check:** Before a new rule or check is added, compare it with the existing rules. Enforced by: judgment (Merge-first check).
+  - If one already covers it, extend that rule instead.
+  - If two or more are close, merge them into one rule with parts.
+  - If several related rules belong together, group them under a new subsection.
+  - Add a new standalone rule only when none of those fits, and say why in the commit's "Edit checks:" line.
+  - On a full review it also runs across all existing rules to find merge candidates.
+- <a id="anchor-renames-check"></a>**Anchor renames check:** A rename updates every use of the name: headings, labels, links and anchors. When an anchor is renamed, update every link to it to the new name, and keep no alias for the old name. This covers links in the doc and in every doc that the [consistency check](#consistency-check) covers across docs. Enforced by: judgment (Anchor renames check).
+- <a id="profile-scope-check"></a>**Profile scope check:** When an edit adds or touches the content of a [profile](#glossary-profile), sort each item. A technical detail moves into the skill, and a personal preference stays in the profile. An item in between goes to the owner, who decides. Never decide a gray item silently. Enforced by: judgment (Profile scope check).
 - <a id="post-edit-summary"></a>**Post-edit summary:** After editing a doc for the owner, give a summary that flags each judgment call or ambiguous change, each issue noticed and each further suggestion. Name a rewrite of dictated text only when it changes meaning or scope. Enforced by: judgment (Post-edit summary).
 
 ## Prose
 
 Rules for how a sentence reads: its length, its subject, its words and its names. A rule with a check names the finding the check gives, and each finding is fixed in the same edit (see [Reader check](#reader-check)).
 
-- <a id="length-limits-check"></a>**Length limits check:** Three word limits keep steps and sentences readable. Enforced by: check.py sentence-too-long, steps-too-long, step-too-long.
-  - Sentence: split a sentence over about 50 words into shorter sentences. The check gives a "sentence too long" finding.
+- <a id="length-limits-check"></a>**Length limits check:** Word and sentence limits keep steps, sentences and paragraphs readable. Enforced by: check.py sentence-too-long, steps-too-long, step-too-long, paragraph-too-long.
+  - Sentence: split a sentence over about 50 words into shorter sentences. The check counts every sentence in the prose, not only those in numbered steps, and gives a "sentence too long" finding.
   - Step section: a step section whose steps, Notes and Policies together run over about 600 words is split into smaller steps or sub-rules, each with its own heading, so a reader takes in one part at a time and the parent step gives only the overview. The check gives a "steps too long" finding.
-  - Step: a single numbered step, with its bullets, that runs over about 200 words is split or shortened. The check gives a "step too long" finding.
-  - Counting: the counts start at the first numbered step and run to the end of the section, and they leave out blank lines, any fenced code, and the [recipe](#glossary-recipe), diagram and changelog blocks. A sentence counts the text of a link, not its address, and counts an inline code span as one word.
+  - Step: split or shorten a single numbered step, with its bullets, when it runs over about 200 words. The check gives a "step too long" finding.
+  - Counting: a step section or a step is counted from its first numbered step and runs to the end of the section. The sentence count covers every sentence in the prose. They leave out blank lines, any fenced code, and the [recipe](#glossary-recipe), diagram and changelog blocks. A sentence counts the text of a link, not its address, and counts an inline code span as one word.
+  - Paragraph: split a paragraph, bullet or numbered step over the [paragraph limits](#recipe-paragraph-limits) into shorter paragraphs, or turn its parallel parts into a list. The check gives a "paragraph too long" finding. It counts the sentences and words of each paragraph, bullet and numbered step, and leaves out tables, code, and the recipe, diagram and changelog blocks. It does not count an "Enforced by" sentence.
   - Step sections: the domain doc says which of its sections are step sections. Without that setting, every section at heading level 3 or deeper that has a numbered step is one.
-- <a id="subject-first-check"></a>**Subject-first check:** A sentence gives its subject first and reaches its verb quickly. Qualifiers go after the verb or in a sentence of their own. Don't nest an "or" inside another clause, don't put a parenthesis inside a list or inside another parenthesis, and split a sentence that chains more than the [subject-first limits](#recipe-subject-first) allow. The check gives a "nested parentheses" finding for a parenthesis inside a parenthesis. Enforced by: check.py nested-parentheses; judgment (Subject-first check).
+
+<details>
+<summary>Recipe</summary>
+
+- <a id="recipe-paragraph-limits"></a>Paragraph limits: at most 4 sentences and at most 80 words in one paragraph, bullet or numbered step.
+
+</details>
+- <a id="subject-first-check"></a>**Subject-first check:** A sentence gives its subject first and reaches its verb quickly. Qualifiers go after the verb or in a sentence of their own. Don't nest an "or" inside another clause, and don't put a parenthesis inside a list or inside another parenthesis. Split a sentence that chains more than the [subject-first limits](#recipe-subject-first) allow. Enforced by: check.py nested-parentheses, sentence-chains-too-much, subject-far-from-verb; judgment (Subject-first check).
+  - Nested parentheses: the check gives a "nested parentheses" finding for a parenthesis inside a parenthesis.
+  - Chained items: the check gives a "sentence chains too much" finding for a sentence that chains more items or clauses than the limits allow. It counts semicolons, commas that join clauses, and "and" or "or" between clauses.
+  - Subject and verb: the check gives a "subject far from verb" finding for a clause with more words than the limits allow between the head of its subject and its main verb.
+  - Parse: both new counts come from a word-list parse. Suppress a finding that the parse gets wrong, with a reason.
 
 <details>
 <summary>Recipe</summary>
@@ -91,7 +121,8 @@ Rules for how a sentence reads: its length, its subject, its words and its names
   - Unneeded detail: cut detail the agent does not need to act, such as how a script works inside.
   - One name for each thing: no two things share a name, and a term stays the same throughout, such as always "the agent" and never "the bot".
   - Tense: prose uses the present tense.
-  - Modifiers: a modifier, such as a trailing phrase that starts with a verb ending in "-ing", attaches clearly to what it describes; otherwise name the subject or split the sentence.
+  - Modifiers: a modifier attaches clearly to what it describes, such as a trailing phrase that starts with a verb ending in "-ing". Otherwise name the subject or split the sentence.
+  - One idea: one paragraph covers one idea. When a paragraph lists contents, sets scope and adds exceptions together, split it or turn the parallel parts into a list.
   - Lists: use bullets only for parallel items of the same kind, one item for each bullet. An inline list that runs past four items, or has long items, becomes a bulleted list, and a lead-in sentence sits between back-to-back lists.
 
 <details>
@@ -101,7 +132,7 @@ Rules for how a sentence reads: its length, its subject, its words and its names
 
 </details>
 
-- <a id="pronoun-check"></a>**Pronoun check:** "It", "this", "that" and "they" each stand for one thing that is obvious in the same sentence or the one before. Otherwise name the thing, such as the step, the agent or the owner. A bare "This" that stands for a whole earlier sentence takes a noun after it, as in "This limit". The check gives a "bare this" finding for a sentence that starts with "This" and a verb. Enforced by: check.py bare-this; judgment (Pronoun check).
+- <a id="pronoun-check"></a>**Pronoun check:** Each of these pronouns stands for one thing: "it", "this", "that" and "they", and that thing is obvious in the same sentence or the one before. Otherwise name the thing, such as the step, the agent or the owner. A bare "This" that stands for a whole earlier sentence takes a noun after it, as in "This limit". The check gives a "bare this" finding for a sentence that starts with "This" and a verb. Enforced by: check.py bare-this; judgment (Pronoun check).
 - <a id="avoid-may"></a>**Avoid "may":** Write "can" for what is allowed or possible, "might" for doubt, and a plain statement for a rule. The check gives a "may used" finding for "may" outside quotes and code. Enforced by: check.py avoid-may.
 - <a id="exceptions-per-sentence"></a>**Exceptions per sentence:** A sentence has one "unless", "except" or "other than" clause at most. Move the second into its own sentence. The check counts them outside quotes and code, and gives a "sentence with several exceptions" finding. Enforced by: check.py several-exceptions.
 - <a id="sentence-case-check"></a>**Sentence case check:** Headings, bold labels, column names, field names and coined names use sentence case: only the first word, proper names and acronyms get a capital. The doc's capital words recipe lists the names. The check gives a "heading not sentence case" finding for any other capitalized word after the first in a heading or bold label, and skips the sections the domain doc names as tool sections. Enforced by: check.py heading-not-sentence-case.
@@ -119,13 +150,17 @@ Rules for how a sentence reads: its length, its subject, its words and its names
 Rules for where things go: groups, headings, diagrams, and what a change to a rule makes stale.
 
 - <a id="groups-and-membership"></a>**Groups and membership:** Rules sit in groups by kind, and each rule's group is the first test it passes, as the domain doc's layout rules say. A domain doc with its own checks for groups names them beside its layout rules. Enforced by: check.py recipe-placement; judgment (Groups and membership).
-  - Recipe placement: a [recipe](#glossary-recipe) that only one check links to sits in its own collapsed Recipe block directly under that check. A recipe that two or more checks link to, and a recipe that is a setting of a domain doc, stays in the collapsed Recipe block at the end of its group, or in the domain doc's shared recipes section. The check gives a "recipe placement" finding for a recipe that sits elsewhere, and it counts a link to an anchor inside a recipe as a link to that recipe.
+  - Recipe placement: a [recipe](#glossary-recipe) that only one check links to sits in its own collapsed Recipe block directly under that check.
+  - A recipe that two or more checks link to, and a recipe that is a setting of a domain doc, stays in the collapsed Recipe block at the end of its group, or in the domain doc's shared recipes section.
+  - The check gives a "recipe placement" finding for a recipe that sits elsewhere. It counts a link to an anchor inside a recipe as a link to that recipe.
 - <a id="headings-check"></a>**Headings check:** Each heading names what its content is, and no two headings or bold labels collide. Enforced by: check.py heading-collision; judgment (Headings check).
   - Fit: each heading names what its content is, no broader, no narrower and not stale after content moved. Rename a heading that doesn't, update every link to it as the [anchor renames check](#anchor-renames-check) says, and regenerate the diagrams. On an edit it covers the headings whose section changed, and on a full review it covers every heading.
-  - Collision: a new or renamed heading or bold label must not match or closely overlap another one in the doc, such as "Timing" beside "Timing correction". A bare generic heading that only makes sense inside its parent gets a name that stands alone. The check gives a "heading collision" finding when two headings of level 3 or deeper match once case and plural endings are ignored. It runs on every edit for the new or renamed names, and on a full review for every pair.
+  - Collision: a new or renamed heading or bold label must not match or closely overlap another one in the doc, such as "Timing" beside "Timing correction". A bare generic heading that only makes sense inside its parent gets a name that stands alone. The check gives a "heading collision" finding when two headings of level 3 or deeper match once case and plural endings are ignored.
+  - Scope of the collision part: it runs on every edit for the new or renamed names, and on a full review for every pair.
   - Subheadings: a heading gets subheadings only when it has 3 or more; otherwise write its parts as bold-label paragraphs. A subsection with fewer than 3 items and no intro folds into its parent the same way.
-- <a id="diagrams"></a>**Diagrams:** When a domain doc draws diagrams of its rules, a rule's diagram is drawn, colored and opened or collapsed as the domain doc's diagram rules say, and is regenerated with its diagram tool after any change to the rule. A domain doc with its own diagram checks names them beside its diagram rules. Enforced by: judgment (Diagrams).
-- <a id="criteria-changes"></a>**Criteria changes count as changes:** When a rule's definition in the doc changes, everything that rule produced is stale, and so is everything derived from it, one rule after another. Each rule records a [rule hash](#glossary-rule-hash) of its own section next to its input hashes, where the domain doc says. A changed rule hash makes the rule's output stale and recomputed in full, and the recomputed output's changed hash then makes each downstream rule stale. A run that is already under way treats the change as follows. Enforced by: runtime (run).
+- <a id="diagrams"></a>**Diagrams:** When a domain doc draws diagrams of its rules, the domain doc's diagram rules say how a rule's diagram is drawn and colored, and whether it is open or collapsed. It is regenerated with its diagram tool after any change to the rule. A domain doc with its own diagram checks names them beside its diagram rules. Enforced by: judgment (Diagrams).
+- <a id="criteria-changes"></a>**Criteria changes count as changes:** When a rule's definition in the doc changes, everything that rule produced is stale, and so is everything derived from it, one rule after another. Each rule records a [rule hash](#glossary-rule-hash) of its own section next to its input hashes, where the domain doc says. A changed rule hash makes the rule's output stale and recomputed in full, and the recomputed output's changed hash then makes each downstream rule stale. Enforced by: runtime (run).
+  - A run that is already under way treats the change as follows.
   - **Steps not yet run:** they always follow the current rule, and nobody is asked.
   - **Steps that already ran:** the agent asks the owner once for each batch of changes to the doc. It lists the runs in flight and the steps in them that would rerun, with an estimate of the time each would take, and reruns only what the owner says yes to. A change to wording alone changes the hash too, and the owner then says no.
   - **Decision log:** each answer is written to the run's decision log, as one line naming the change, the steps listed and the answer.
@@ -144,7 +179,9 @@ Rules for links and for the terms a reader must know.
 - <a id="links-check"></a>**Links check:** A link points the reader to one home, with plain text. Enforced by: check.py link-text-is-anchor, redundant-link, bad-link; judgment (Links check).
   - Link text: link text is plain words or the exact term the target defines, never an anchor name. Write "output folder", not an anchor spelling with hyphens. The check gives a "link text is an anchor name" finding for link text shaped like the anchor it points to.
   - Redundant links: drop a link when another link in the same sentence already points to that section, or to a part inside it, and keep the link to the part. The check gives a "redundant link" finding.
-  - <a id="glossary-links"></a>Glossary links: within a section, the first use of a glossary term links to its glossary entry. Link only the term itself, not modifiers. Later uses in that section stay unlinked. A section is the body under one rule heading, down to the next heading. Headings, code, backticked names and output lines don't count as uses. Don't link a term inside its own entry.
+  - <a id="glossary-links"></a>Glossary links: within a section, the first use of a glossary term links to its glossary entry. Link only the term itself, not modifiers. Later uses in that section stay unlinked.
+  - A section is the body under one rule heading, down to the next heading.
+  - Headings, code, backticked names and output lines don't count as uses. Don't link a term inside its own entry.
   - Note links: a note that relies on another rule links to that rule's section.
   - References: text that refers to another section or named rule links to it instead of giving a bare name. In running prose, the name of a rule, edit check or [recipe](#glossary-recipe) is lowercase, except for proper names and acronyms. The rule's own heading or bold label keeps its leading capital.
   - Resolving: every link resolves to a file and an anchor that exist. The check gives a "bad link" finding for one that does not.
@@ -152,41 +189,86 @@ Rules for links and for the terms a reader must know.
 - <a id="define-every-term"></a>**Define every term:** Every acronym and every named concept has a definition the reader can find. Enforced by: check.py acronym-not-spelled-out; judgment (Define every term).
   - Acronyms: spell an acronym out where it first appears in the doc, as in "central processing unit (CPU)", or link that first use to its own [Glossary](#glossary) entry. The few acronyms in the doc's acronym recipe are universal there and need only a Glossary entry. The check gives an "acronym not spelled out" finding once per acronym, at its first use.
   - Named concepts: flag a term used as a named concept, whether a bold label, a linked phrase or a coined compound noun, that has no definition or glossary entry in the doc. Fix it by adding a definition or by switching to an existing term.
-  - Glossary entries: flag an entry that restates or narrows a term another doc already defines, two names for the same thing, and a modifier that gives an action to a term the action does not act on or states the wrong count. Keep one name and one definition, point every use at it, and keep the entries in alphabetical order.
+  - Glossary entries: flag three kinds of entry. They are:
+    - one that restates or narrows a term another doc already defines;
+    - two names for the same thing;
+    - a modifier that gives an action to the wrong term, or that states the wrong number.
+  - Keep one name and one definition, point every use at it, and keep the entries in alphabetical order.
   - New names: when an edit coins or renames a term, a separate reviewer, ideally another model, judges the name from the doc's purpose and audience, the term, its definition and one sentence that uses it. A name fails only when it is unclear, misleading, confusable with another term, or jargon a plain word would replace. Report a failed name to the owner instead of renaming it.
   - Name formatting: in prose, wrap a skill doc's name in backticks and link it to its file. Use backticks for real file paths, file names, commands and code too. Skip quotation marks where a link or formatting already sets a name apart. A lead-in label, such as "Inputs:", is bold, with any anchor right before it.
 
 ## Review checks
 
-Edit checks that review the doc: which ones the owner or agent runs, when they run, and how a finding is silenced. On an edit, a check covers the sections the edit changed and whatever those sections link to or affect. Every line that a rename, a bulk replace, a move or a regrouping touches counts as changed. On a [full review](#full-review), it covers the whole doc. Unless an edit check says otherwise, it runs on every edit and every full review.
+Edit checks review the doc itself, not build outputs. The [Triggers](#triggers) table says which checks run on which event.
 
-- <a id="full-review"></a>**Full review:** Review runs in three tiers, with the numbers in the doc's review timing [recipe](#glossary-recipe). Every edit runs each check on the sections it touched. A full review runs every check on the whole doc, and is due at a milestone, such as a finished batch of work or when the owner asks, and once about a fifth of the doc has changed since the last one. A whole-doc necessity run judges every sentence and paragraph, and is due once the changes since the last one add up to the whole doc. The message of a full review commit starts with "Full review:", and every commit message has an "Edit checks:" line that names the edit checks that ran, as the [push gate](#push-gate) checks. Enforced by: tool tools/push-gate.py.
-- <a id="reader-check"></a>**Reader check:** Every edit to the doc ends by rereading each section it touched as an agent that has only the doc, on another computer, operating system, graphics card, app and artificial intelligence (AI) tool. Fix what it would trip on: a path or term that exists on one computer, project or session only, a missing input, prerequisite or human step, an unclear order or sign that a step is done, and a tool with no fallback. Names tied to one computer or tool stay in the tools sections, as [Tool details check](#tool-details-check) says. Any finding the check still gives is fixed in the same edit, not left for later. The only time to leave one is when the fix would change what a rule means, and then ask the owner. On a full review it also removes leftovers that only make sense given an earlier version of the doc. Enforced by: judgment (Reader check).
+- **On an edit:** a check reads the sections the edit changed, plus whatever those sections link to or affect. A rename, bulk replace, move or regrouping changes every line it touches.
+- **On a [full review](#full-review):** a check reads the whole doc.
+
+[Suppressing a finding](#suppressing-warnings) says how to silence a finding.
+
+- <a id="full-review"></a>**Full review:** Review runs in three tiers, with the numbers in the doc's review timing [recipe](#glossary-recipe). Enforced by: tool tools/push-gate.py.
+  - Every edit runs each check on the sections it touched.
+  - A full review runs every check on the whole doc. It is due at a milestone, such as a finished batch of work or when the owner asks, and once about a fifth of the doc has changed since the last one.
+  - A whole-doc necessity run judges every sentence and paragraph. It is due once the changes since the last one add up to the whole doc.
+  - The message of a full review commit starts with "Full review:". Every commit message has an "Edit checks:" line that names the edit checks that ran, as the [push gate](#push-gate) checks.
+- <a id="reader-check"></a>**Reader check:** Every edit to the doc ends by rereading each section it touched as an agent that has only the doc, on another computer, operating system, graphics card, app and artificial intelligence (AI) tool. Enforced by: judgment (Reader check).
+  - Fix what it would trip on: a path or term that exists on one computer, project or session only, a missing input, prerequisite or human step, an unclear order or sign that a step is done, and a tool with no fallback.
+  - Names tied to one computer or tool stay in the tools sections, as [Tool details check](#tool-details-check) says.
+  - Any finding the check still gives is fixed in the same edit, not left for later. The only time to leave one is when the fix would change what a rule means, and then ask the owner.
+  - On a full review it also removes leftovers that only make sense given an earlier version of the doc.
 - <a id="scripted-check"></a>**Scripted check:** Run the doc's checker on the doc with `tools/run-passes.py`. The check has one severity: every finding blocks, with an exit code of 1, until it is fixed or suppressed with a reason. It is scripted, so the run writes its proof file for the push gate. Enforced by: tool tools/run-passes.py.
 - <a id="consistency-check"></a>**Consistency check:** Claims agree with each other inside the doc and across every doc it links to or from. Enforced by: check.py bad-link; judgment (Consistency check).
   - In the doc: flag a claim about order, flow or what changes that disagrees with a diagram, a definition or a rule elsewhere in the doc, such as a step that writes a result somewhere its head or diagram doesn't show. Flag a claim that another doc holds a rule when that doc does not state the rule. Fix whichever side is wrong, and ask the owner when it isn't clear which. It runs on a full review.
   - Across docs: on every edit, the check follows links into and out of the edited doc across every linked doc and reports each link that no longer resolves. The agent then checks that names, files, markers and step order still agree in each linked doc. A mismatch the agent cannot settle is flagged to the owner, never guessed.
   - Reduced mode: a scripted check that ran in a reduced mode has failed, so restore its full mode and rerun it before judging.
 - <a id="redundancy-check"></a>**Redundancy check:** Every idea has one home, and every sentence teaches something new. Enforced by: judgment (Redundancy check).
-  - One home: each other place links to an idea's home instead of repeating it. When two sections state the same idea, or give two ways to do the same thing, make it one named rule, policy or recipe with an anchor, link each other mention to it, and delete the wording the home now covers. A policy or recipe that two or more steps use goes in the domain doc's shared sections, and one that a single step uses stays inline under that step. An idea used in one place stays there. A procedure shared by two or more docs moves into its own skill, and one used by a single doc folds back into that doc. It runs on every edit against the rest of the doc, and on every full review for every section.
-  - Necessity: for each sentence, ask what a reader who skipped it would get wrong, and then ask the same of each paragraph or bullet as a whole. If the answer is nothing, delete it, because the same section, a section it links to or a general rule already says it, or it follows from a definition. When only part is new, keep that part. On an edit it compares a changed section with its whole section and its link targets, and on a full review it does this for every section the [similarity check](#similarity-check) matched. The whole doc gets it at the third tier of the full review.
+  - One home: each other place links to an idea's home instead of repeating it. When two sections state the same idea, or give two ways to do the same thing, make it one named rule, policy or recipe with an anchor. Link each other mention to it, and delete the wording the home now covers.
+  - A policy or recipe that two or more steps use goes in the domain doc's shared sections, and one that a single step uses stays inline under that step. An idea used in one place stays there.
+  - A procedure shared by two or more docs moves into its own skill, and one used by a single doc folds back into that doc.
+  - The one home part runs on every edit against the rest of the doc, and on every full review for every section.
+  - Necessity: for each sentence, ask what a reader who skipped it would get wrong, and then ask the same of each paragraph or bullet as a whole.
+  - If the answer is nothing, delete it. Delete it when the same section, a section it links to or a general rule already says it. Delete it too when it follows from a definition. When only part is new, keep that part.
+  - On an edit it compares a changed section with its whole section and its link targets. On a full review it does this for every section the [similarity check](#similarity-check) matched. The whole doc gets it at the third tier of the full review.
   - <a id="necessity-flags"></a>Flags: a sentence that says a value must follow a section that does not define it, a sentence that extends a rule to a subject the rule already covers, two adjacent labeled blocks on the same topic, and a lead-in or label that does not describe every item under it.
-- <a id="similarity-check"></a>**Similarity check:** Run `tools/sentence-similarity.py` on the doc. It expands each "see" or "follow" link into the text it points to before comparing, scores sentence pairs, clusters and passages on both wording overlap and meaning, and never edits the doc. A run with no meaning score has failed and does not count. Its matches are candidates only: they seed the redundancy check, the consistency check and the [define every term](#define-every-term) check, and each of those still judges them. On an edit, `tools/run-passes.py` gives `--changed-from <base doc>` to the tool, which lists only the pairs, clusters, pointers and passage repeats that include a sentence on a line the edit changed, and on a full review the tool lists them all. Enforced by: tool tools/sentence-similarity.py.
-- <a id="missed-check"></a>**Missed check:** It covers a missed check and every fix to a run's output. When any check misses something, such as a planted defect or a correction from the owner, first find which existing check should have caught it, and record why it missed it, in the commit message. Then tighten that check, or add one, so it would have caught the problem, run it on the original text, and confirm it now does. Propose the most general fix that still catches the problem, one that would hold for any doc. Next ask whether a script could catch this kind of problem, or a mechanical part of it, and log "scriptable: yes", "no" or "partial" with the reason beside each missed check. When the answer is yes or partial, draft the check for the doc's checker or a tool beside it, with entries for the [defect catalog](#recipe-defect-catalog), and propose it to the owner. A new check lands only after the owner approves it, and only when it catches its planted defects and gives no unsuppressed false positive on the current doc, with each known false positive suppressed on its own with a reason. The same step runs when the notes of one judgment check show the same kind of hand fix as often as the [script-it recipe](#recipe-script-it) sets. A [hand fix](#glossary-hand-fix) is covered too: one the agent makes, and one the owner prescribes in chat. Before or alongside it, find the rule, recipe or check whose output was wrong, draft the doc change that would have produced the right result, and offer it to the owner with the fix. When the owner dictates the fix, still propose the doc change that makes a run do it on its own. A hand fix is allowed only as a stopgap, labeled and logged as one. Once the doc change is approved and applied, undo the hand fix, or use a scratch copy, rerun the changed rule on the original input and confirm that it reproduces the fix. If it does not, the doc change is not done. The [hand fix recipe](#recipe-hand-fix) gives the log fields and the proof file. The tightened check then runs on the whole doc. Enforced by: judgment (Missed check); tool tools/hand-fix-check.py.
+- <a id="similarity-check"></a>**Similarity check:** Run `tools/sentence-similarity.py` on the doc. It expands each "see" or "follow" link into the text it points to before comparing, scores sentence pairs, clusters and passages on both wording overlap and meaning, and never edits the doc. A run with no meaning score has failed and does not count. Enforced by: tool tools/sentence-similarity.py.
+  - Its matches are candidates only. They seed the redundancy check, the consistency check and the [define every term](#define-every-term) check. Each of those still judges them.
+  - On an edit, `tools/run-passes.py` gives `--changed-from <base doc>` to the tool, which lists only the pairs, clusters, pointers and passage repeats that include a sentence on a line the edit changed. On a full review the tool lists them all.
+- <a id="missed-check"></a>**Missed check:** It covers a missed check and every fix to a run's output. "Be more careful" is never a fix. Fix the process instead, and try the fixes in this order, which is Toyota's mistake-proofing (poka-yoke). Enforced by: judgment (Missed check); tool tools/hand-fix-check.py.
+  - **Fix order:**
+    1. Prevention comes first: a change that makes the mistake impossible, such as a template, a tool or a rule step that produces the right output.
+    2. Next comes a script that catches the mistake as it happens.
+    3. Last comes a judgment check.
+  - A fix that only detects says why prevention wasn't possible. That reason is a criteria change, so it needs the owner's approval.
+  - Poka-yoke example: one worker sometimes left a spring out of a switch, so the worker got a dish to set out both springs first, and a spring left in the dish showed the miss at once.
+  - **Missed checks:**
+    1. When a check misses something, such as a planted defect or a correction from the owner, find which existing check should have caught it. Record why it missed it, in the commit message.
+    2. Then change the process in the fix order above, so it would have caught the problem. Run it on the original text, and confirm it now does. Propose the most general fix that still catches the problem, one that would hold for any doc.
+    3. Next ask whether a script could catch this kind of problem, or a mechanical part of it. Log "scriptable: yes", "no" or "partial" with the reason beside each missed check.
+    4. When the answer is yes or partial, draft the check for the doc's checker or a tool beside it, with entries for the [defect catalog](#recipe-defect-catalog), and propose it to the owner.
+    5. A new check lands only after the owner approves it. It lands only when it catches its planted defects and gives no unsuppressed false positive on the current doc. Each known false positive is suppressed on its own with a reason.
+    6. The same steps run when the notes of one judgment check show the same kind of hand fix repeatedly. The [script-it recipe](#recipe-script-it) sets how often that is.
+    7. The tightened check then runs on the whole doc.
+  - **Hand fixes:** A [hand fix](#glossary-hand-fix) is covered too, whether the agent makes it or the owner prescribes it in chat.
+    1. Before or alongside the hand fix, find the rule, recipe or check whose output was wrong. Draft the doc change that would have produced the right result, and offer it to the owner with the fix.
+    2. When the owner dictates the fix, still propose the doc change that makes a run do it on its own.
+    3. A hand fix is allowed only as a stopgap, labeled and logged as one.
+    4. Once the doc change is approved and applied, undo the hand fix, or use a scratch copy. Rerun the changed rule on the original input and confirm that it reproduces the fix. If it does not, the doc change is not done.
+    5. The [hand fix recipe](#recipe-hand-fix) gives the log fields and the proof file.
 
 <details>
 <summary>Recipe</summary>
 
 - <a id="recipe-script-it"></a>Script it when feasible: the hand-fix trigger is 3 or more fixes of the same kind in the notes of one judgment check in one review, or in the notes of the last 3 full reviews together, or 3 or more hand fixes of the same kind in the logs that the [hand fix recipe](#recipe-hand-fix) counts.
 - <a id="recipe-hand-fix"></a>Hand fix: the log, the proof file and the gate check for fixes to a run's output.
-  - Log: each hand fix adds a JavaScript Object Notation (JSON) line to the run's decision log, which the domain doc names, with `stopgap: true`, `id`, `kind` (a short label for the kind of fix, such as clip-swap), `issue`, `root_cause_rule` (the anchor of the rule, recipe or check whose output was wrong), `doc_fix` (`proposed`, `approved` or `verified`) and `rerun_result` (`reproduced`, `not reproduced`, or empty before the rerun).
+  - Log: each hand fix adds a JavaScript Object Notation (JSON) line to the run's decision log, which the domain doc names, with `stopgap: true`, `id`, `kind` (a short label for the kind of fix, such as clip-swap), `issue`, `root_cause_rule` (the anchor of the rule, recipe or check whose output was wrong), `doc_fix` (`proposed`, `approved` or `verified`), `fix_level` (`prevent` for a change that makes the mistake impossible, `detect` for a script that catches it, or `judgment` for a judgment check) and `rerun_result` (`reproduced`, `not reproduced`, or empty before the rerun).
   - Proof: `tools/hand-fix-check.py proof` writes `.passes/hand-fix-<id>.json` with the issue, the rule changed, the rerun, its input and its result. The doc fix is verified only when that result is `reproduced`.
   - Gate check: `tools/hand-fix-check.py check` blocks a hand fix with no `root_cause_rule`, `kind` or `id`, a `doc_fix` outside the three values, and a `verified` fix with no proof file or a result other than `reproduced`. The push gate runs it over every decision log that the commit job gives it.
   - Repeats: the check counts the hand fixes by `kind`, and the push gate writes the counts to the review log. The report lists each kind with 3 or more.
 
 </details>
 
-- <a id="enforcer-check"></a>**Enforcer check:** Every edit check from Edit process to Push and proof states what enforces it, as a sentence that begins with the words "Enforced by" and uses the syntax of the [enforcer syntax recipe](#recipe-enforcer-syntax). The check blocks an edit check with no enforcer sentence, one that names a check id, edit check or tool that does not exist, and one marked judgment that only states a count limit, which a check can count. An edit check that can be scripted gets a script, and that script runs it, so no model reviews it. Enforced by: check.py missing-enforcer, unknown-enforcer, judgment-is-mechanical.
+- <a id="enforcer-check"></a>**Enforcer check:** Every edit check from Edit process to Push and proof states what enforces it, as a sentence that begins with the words "Enforced by" and uses the syntax of the [enforcer syntax recipe](#recipe-enforcer-syntax). The check blocks an edit check with no enforcer sentence, one that names a check id, edit check or tool that does not exist, and one marked judgment that only states a count limit, which a check can count.
+  - An edit check that can be scripted gets a script, and that script runs it, so no model reviews it. Enforced by: check.py missing-enforcer, unknown-enforcer, judgment-is-mechanical.
 
 <details>
 <summary>Recipe</summary>
@@ -202,13 +284,14 @@ Edit checks that review the doc: which ones the owner or agent runs, when they r
 
 - <a id="suppressing-warnings"></a>**Suppressing a finding:** Suppress a finding only when changing the text would make the section harder to read, and always give a reason. Enforced by: check.py bad-suppression.
   - Put a HyperText Markup Language (HTML) comment anywhere in the section, before the next heading: `<!-- check: allow <finding>: <reason> -->`, using a name from the [check ids recipe](#recipe-warning-names). It silences only that finding, in that section only.
-  - A comment with no reason, or with a finding name the check does not know, prints a "bad suppression" finding. The check ends with one line for each suppression, naming the finding, the section and the reason.
+  - The check prints a "bad suppression" finding for a comment with no reason, or for one with a finding name the check does not know.
+  - The check ends with one line for each suppression, naming the finding, the section and the reason.
 
 <details>
 <summary>Recipe</summary>
 
 - <a id="recipe-defect-catalog"></a>Defect catalog: the defects planted for each check, 2 or 3 of them per check in each run, picked at random.
-  - Scripted check: a sentence over 50 words in a step, the word "may", a hedge word, a section linked twice in a sentence, a sentence that starts with "This" and a verb, a parenthesis inside a parenthesis, a number of seconds written out, and a rule with its enforcer sentence removed, with an unknown check id, or marked judgment while it states a count limit.
+  - Scripted check: a sentence over 50 words, the word "may", a hedge word, a section linked twice in a sentence, a sentence that starts with "This" and a verb, a parenthesis inside a parenthesis, a number of seconds written out, a bullet of five short sentences, a sentence that chains four clauses, a clause with 12 words between its subject and its verb, and a rule with its enforcer sentence removed, with an unknown check id, or marked judgment while it states a count limit.
   - Similarity check: a reworded copy of a sentence, placed in another section.
   - Redundancy check: a reworded copy of a sentence in another section, a sentence that restates another sentence of its section, a filler opener.
   - Merge-first check: a copy of an existing rule added under a new name, and a new rule whose sentence restates part of an existing rule.
@@ -219,11 +302,11 @@ Edit checks that review the doc: which ones the owner or agent runs, when they r
   - Hand fix gate check: a hand fix log line with no root-cause rule, and a line marked verified with no proof file. The selftest of `tools/hand-fix-check.py` plants both and the gate needs it to block both.
   - Headings check: a heading that repeats another, a heading that is another's plural, a heading renamed to a word that does not match its section.
   - Pronoun check: a sentence of bare pronouns.
-  - Subject-first check: a parenthesis inside a parenthesis.
+  - Subject-first check: a parenthesis inside a parenthesis. Its scripted limits, a chained sentence and a subject far from its verb, are planted under the scripted check.
   - Direct prose check: a hedge sentence, a filler opener.
   - Anchor renames check: a leftover alias, an old anchor kept beside an item's current anchor.
   - Grading: a check catches a plant when one of its findings points at the plant's line. Every miss fails the review.
-- <a id="recipe-warning-names"></a>Check ids, which are also the names a suppression comment takes, one for each finding of the generic check: `acronym-not-spelled-out`, `avoid-may`, `bad-link`, `bad-suppression`, `bare-this`, `heading-collision`, `heading-not-sentence-case`, `hedge-word`, `judgment-is-mechanical`, `link-text-is-anchor`, `missing-enforcer`, `nested-parentheses`, `recipe-placement`, `redundant-link`, `sentence-too-long`, `several-exceptions`, `spelled-out-duration`, `step-too-long`, `steps-too-long`, `trigger-table-mismatch`, `unknown-enforcer`. A domain doc lists these and its own.
+- <a id="recipe-warning-names"></a>Check ids, which are also the names a suppression comment takes, one for each finding of the generic check: `acronym-not-spelled-out`, `avoid-may`, `bad-link`, `bad-suppression`, `bare-this`, `heading-collision`, `heading-not-sentence-case`, `hedge-word`, `judgment-is-mechanical`, `link-text-is-anchor`, `missing-enforcer`, `nested-parentheses`, `paragraph-too-long`, `recipe-placement`, `redundant-link`, `sentence-chains-too-much`, `sentence-too-long`, `several-exceptions`, `spelled-out-duration`, `step-too-long`, `steps-too-long`, `subject-far-from-verb`, `trigger-table-mismatch`, `unknown-enforcer`. A domain doc lists these and its own.
 
 </details>
 
@@ -231,10 +314,26 @@ Edit checks that review the doc: which ones the owner or agent runs, when they r
 
 Edit checks for what a commit must prove before it is pushed, and what it leaves behind.
 
-- <a id="push-gate"></a>**Push gate:** A commit that changes the doc is made only after `tools/push-gate.py` passes, so a claim in a commit message never stands in for a run. Every commit job runs `tools/run-passes.py` and then the gate, before it commits and pushes. The scripted checks, the scripted check and the similarity check, each leave a proof file in `.passes/` next to the doc, with the SHA-256 of the exact doc text it checked, the tool's version and hash, its counts and the time it ran. The gate refuses the commit unless every proof matches the text being committed, the check proof shows no finding, and no baseline of accepted findings exists, the similarity proof has a meaning score, and every judgment check named has a notes file, as the proof files part says. On a full review it also needs the proof of the [planted-defect check](#planted-defect-check). Then it writes the lines of the review log for the commit. The message needs one "Edit checks:" line that names only edit checks, meaning the checks in the doc's push gate [recipe](#glossary-recipe) and any other edit check that the doc or edit-skill defines, with every check the commit's tier needs, so a description in place of a check name fails the gate. Enforced by: tool tools/push-gate.py; tool tools/pass-notes.py; tool tools/review-log-summary.py.
-  - <a id="proof-files"></a>Proof files: Each judgment check writes a notes file into `.passes/` with `tools/pass-notes.py`. It records the SHA-256 of the exact doc text and one entry for every section in the check's scope: the touched sections on an edit and every section on a full review. An entry is either the change made or "checked, nothing found" with a one-line reason, and says whether the section was read or covered by a scan. The gate refuses a commit when a named check has no notes file, a hash that does not match, or a section in scope with no entry.
-  - <a id="review-log"></a>Review log: Each commit that changes the doc also appends to the doc's review log, a file beside the doc that is not part of it. The push gate writes one line for each check and each judgment check from the proof and notes files, in the same commit, with the fields of the [review log recipe](#recipe-review-log). A likely false positive is a finding that was suppressed instead of fixed, or a fix that a later commit reverted: the gate keeps a hash of each line a fix changed, and counts a fix as reverted when the next run sees that line again. At each full review, run `tools/review-log-summary.py` on the log and the doc. It lists the removal candidates by the rule in the recipe, with their numbers, and removes nothing. Removing or relaxing a check needs the owner's yes.
-- <a id="planted-defect-check"></a>**Planted-defect check:** On a full review, `tools/seed-defects.py` copies the doc to a scratch file and plants 2 or 3 known defects for each check, picked at random from the [defect catalog](#recipe-defect-catalog), with an answer key that no check reads. Each check runs on the scratch copy, a grader compares what it found with the key, and any miss fails the review and goes through the [missed check](#missed-check). The scripted checks get plants too, so they act as regression tests. The scratch copy never reaches the real doc, and the result is a proof file the gate requires. It tests whether a check can catch problems at all. Enforced by: tool tools/seed-defects.py.
+- <a id="push-gate"></a>**Push gate:** A commit that changes the doc is made only after `tools/push-gate.py` passes, so a claim in a commit message never stands in for a run. Every commit job runs `tools/run-passes.py` and then the gate, before it commits and pushes. Enforced by: tool tools/push-gate.py; tool tools/pass-notes.py; tool tools/review-log-summary.py.
+  - The scripted checks are the scripted check and the similarity check. Each leaves a proof file in `.passes/` next to the doc, with the SHA-256 of the exact doc text it checked, the tool's version and hash, its counts and the time it ran.
+  - The gate refuses the commit unless all of these hold, as the proof files part says:
+    - every proof matches the text being committed;
+    - the check proof shows no finding, and no baseline of accepted findings exists;
+    - the similarity proof has a meaning score;
+    - every judgment check named has a notes file.
+  - On a full review it also needs the proof of the [planted-defect check](#planted-defect-check). Then it writes the lines of the review log for the commit.
+  - The message needs one "Edit checks:" line that names only edit checks. These are the checks in the doc's push gate [recipe](#glossary-recipe) and any other edit check that the doc or edit-skill defines. The line names every check the commit's tier needs, so a description in place of a check name fails the gate.
+  - <a id="proof-files"></a>Proof files: Each judgment check writes a notes file into `.passes/` with `tools/pass-notes.py`. It records the SHA-256 of the exact doc text and one entry for every section in the check's scope: the touched sections on an edit and every section on a full review.
+  - An entry is either the change made or "checked, nothing found" with a one-line reason, and says whether the section was read or covered by a scan.
+  - The gate refuses a commit when a named check has no notes file, a hash that does not match, or a section in scope with no entry.
+  - <a id="review-log"></a>Review log: Each commit that changes the doc also appends to the doc's review log. The review log is a file beside the doc, and it is not part of it. The push gate writes one line for each check and each judgment check from the proof and notes files, in the same commit, with the fields of the [review log recipe](#recipe-review-log).
+  - A likely false positive is a finding that was suppressed instead of fixed, or a fix that a later commit reverted. The gate keeps a hash of each line a fix changed, and counts a fix as reverted when the next run sees that line again.
+  - At each full review, run `tools/review-log-summary.py` on the log and the doc. It lists the removal candidates by the rule in the recipe, with their numbers, and removes nothing.
+  - Removing or relaxing a check needs the owner's yes.
+- <a id="planted-defect-check"></a>**Planted-defect check:** On a full review, `tools/seed-defects.py` copies the doc to a scratch file and plants 2 or 3 known defects for each check, picked at random from the [defect catalog](#recipe-defect-catalog), with an answer key that no check reads. Each check runs on the scratch copy, a grader compares what it found with the key, and any miss fails the review and goes through the [missed check](#missed-check). Enforced by: tool tools/seed-defects.py.
+  - The scripted checks get plants too, so they act as regression tests.
+  - The scratch copy never reaches the real doc, and the result is a proof file the gate requires.
+  - It tests whether a check can catch problems at all.
 
 <details>
 <summary>Recipe</summary>
@@ -264,6 +363,9 @@ Edit checks for what a commit must prove before it is pushed, and what it leaves
 <details>
 <summary>Changelog</summary>
 
+- The length limits check now flags a paragraph, bullet or numbered step over 4 sentences or over 80 words, and it counts a sentence over 50 words anywhere in the prose, not only in numbered steps. The direct prose check now says that one paragraph covers one idea. The subject-first check now flags a sentence that chains more than 3 items or clauses, and a clause with more than 8 words between the head of its subject and its main verb (Lai, 2026-12-15 05:01 PT). The new findings are paragraph too long, sentence chains too much and subject far from verb. Each has a planted defect under the scripted check and a unit test.
+- Missed check, length limits check: the Missed check bullet ran to about 20 sentences, and no judgment pass flagged it. Cause: no paragraph limit existed, an edit pass read only changed lines, the bullet grew one clause at a time and each addition passed on its own, and the same agent wrote it and reviewed it. Scriptable: yes. The new paragraph limit flags it. The bullet is now a short intro, a fix order, numbered steps for missed checks and numbered steps for hand fixes.
+- The Missed check now says that "be more careful" is never a fix, and it ranks fixes as Toyota's mistake-proofing (poka-yoke) does: first a change that makes the mistake impossible, then a script that catches it, then a judgment check. A fix that only detects says why prevention was not possible, and that reason is a criteria change. The hand fix log gains the field fix_level, with the values prevent, detect and judgment (Lai, 2026-12-15 05:11 PT).
 - The headings check now flags a heading of two or more content words that shares only a minority of them with its section's opening when every shared word is a capitalized label mid-sentence, and the similarity check now compares the front matter description, so a body copy of it is found (Lai, 2026-12-15 04:58 PT). The same planted-defect runs then missed two more plants, which are fixed here: the headings check now treats two headings that differ only by a final "s", such as "Edit proces" beside "Edit process", as a collision, and the consistency check now flags a short sentence copied with one number changed.
 - Every edit check lost its "Runs when:" line, so the Triggers table is the only record of which events run which checks. The missing-trigger, unknown-trigger and trigger-index-drift findings became one finding, trigger table mismatch: every edit check appears in at least one row of the table, and every check a row names matches an edit check (Lai, 2026-12-15 04:43 PT).
 - The push gate accepts every edit check the doc or edit-skill defines on the "Edit checks:" line, read from the doc's own check entries, so a check such as the planted-defect check no longer has to be left off; such a check needs a notes file only when its enforcer has a judgment part (Lai, 2026-12-15 04:39 PT).
@@ -279,11 +381,11 @@ Edit checks for what a commit must prove before it is pushed, and what it leaves
 ## Glossary
 
 - <a id="glossary-api"></a>**API (application programming interface):** the interface a service offers to programs, such as the GitHub one used to read a branch head.
-- <a id="glossary-domain-doc"></a>**Domain doc:** a skill or rule doc about one subject that binds to edit-skill and keeps only the rules about that subject.
-- <a id="glossary-edit-check"></a>**Edit check:** a check that runs on a doc edit or review; its Enforced-by line says whether a script or a judgment check runs it.
+- <a id="glossary-domain-doc"></a>**Domain doc:** a skill or rule doc about one subject. It binds to edit-skill and keeps only the rules about that subject.
+- <a id="glossary-edit-check"></a>**Edit check:** a check that runs on a doc edit or review. Its Enforced-by line says whether a script or a judgment check runs it.
 - <a id="glossary-hand-fix"></a>**Hand fix:** a change to an output that the doc's own rules didn't produce, made by the agent or prescribed by the owner.
 - <a id="glossary-owner"></a>**Owner:** the person who decides what the doc says and approves its changes.
 - <a id="glossary-profile"></a>**Profile:** a file of one person's preferences that a skill reads, kept apart from the skill's own rules.
-- <a id="glossary-recipe"></a>**Recipe:** the exact values that a check or rule uses, such as numbers, word lists and file names, kept in a collapsed Recipe block so the check's own text stays short: directly under the one check that links to it, or at the end of its group when two or more checks link to it or it is a domain doc setting. A domain doc keeps its own copy of a recipe when it sets its own values.
-- <a id="glossary-rule-hash"></a>**Rule hash:** the hash of one rule's section text, as the [rule hash recipe](#recipe-rule-hash) defines it.
+- <a id="glossary-recipe"></a>**Recipe:** the exact values that a check or rule uses, such as numbers, word lists and file names, kept in a collapsed Recipe block, so the check's text stays short. The block sits directly under the one check that links to it, or at the end of its group when two or more checks link to it or it is a domain doc setting. A domain doc keeps its own copy of a recipe when it sets its own values.
+- <a id="glossary-rule-hash"></a>**Rule hash:** the hash of one rule's section text, defined by the [rule hash recipe](#recipe-rule-hash).
 - <a id="glossary-sha"></a>**SHA (secure hash algorithm):** a hash function family; a commit SHA is the hash that names a git commit, and SHA-256 hashes a file's bytes.
