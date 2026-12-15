@@ -6,7 +6,7 @@ def doc_label(p: Path) -> str:
     return p.parent.name if p.stem=='SKILL' else p.stem
 
 if len(sys.argv) < 2:
-    print('usage: check-docs.py SKILL.md [editing/SKILL.md ...]', file=sys.stderr)
+    print('usage: check-docs.py SKILL.md [OTHER.md ...]', file=sys.stderr)
     sys.exit(2)
 docs={doc_label(Path(a)):Path(a) for a in sys.argv[1:]}
 def slug(h):

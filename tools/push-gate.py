@@ -78,7 +78,7 @@ def main():
     need = full if tier == "full review" else every
     msg = open(a.message_file, encoding="utf-8").read().replace("\r\n", "\n")
     if tier == "full review" and not msg.startswith("Full review:"): bad.append("a full review commit message must start with 'Full review:' (%s)" % why)
-    lines = [l for l in msg.split("\n") if l.startswith(("Edit checks:", "Edit passes:"))]  # "Edit passes:" is the older label; named = []
+    lines = [l for l in msg.split("\n") if l.startswith(("Edit checks:", "Edit passes:"))]; named = []  # "Edit passes:" is the older label
     if len(lines) != 1: bad.append("the message needs exactly one 'Edit checks:' line, found %d" % len(lines))
     else:
         for tok in [t.strip().rstrip(".") for t in re.split(r"[,;]", lines[0].split(":", 1)[1]) if t.strip()]:
