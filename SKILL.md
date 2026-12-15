@@ -378,6 +378,19 @@ Edit checks for what a commit must prove before it is pushed, and what it leaves
 
 </details>
 
+## Why not just…?
+
+A reader new to edit-skill often suggests a shortcut that looks easy. Each answer names the difficulty behind the shortcut and what edit-skill does about it (Lai, 2026-12-15 06:00 PT).
+
+- **Why not script every edit check?** A script can count words, match names and follow links. It cannot judge whether a pronoun is clear, whether a heading fits its section, or whether two passages say the same thing. Each edit check names what enforces it. A check that a script can run gets a script, and a judgment check covers the rest.
+- **Why not keep a line in each edit check that says when it runs?** Two records of when a check runs drift apart. The [Triggers](#triggers) table is the only record, and the checker flags an edit check that no row names.
+- **Why not list every similar sentence pair on each edit?** Most pairs in a long doc come from text the edit did not touch. On an edit, the similarity check lists only the matches that include a sentence on a changed line. A full review lists them all.
+- **Why are the prose limits so strict?** A model that reads a long doc drops or reorders clauses in long chains and long paragraphs. It also struggles with a sentence whose subject is far from its verb. Each finding marks a place where a run can read the rule differently.
+- **Why not loosen a limit that gives false positives?** A looser limit lets real defects through. A false positive is suppressed on its own, with a reason, and only when changing the text would make the section harder to read.
+- **Why not add a new check for each new problem?** Each check costs a run on every edit and adds another place to look. The merge-first check extends, merges or groups existing checks first. A new standalone check needs a reason in the commit's "Edit checks:" line.
+- **Why not trust a new check once it runs clean?** A check that finds nothing can be broken. A new check lands only when it catches its planted defects and gives no unsuppressed false positive on the current doc. A new check also needs the owner's approval.
+- **Why not require a fresh reviewer before a push?** The fresh reviewer needed a cloud model and stopped running when billing stopped it. It never blocked a push, and the planted-defect check covers most of its job. The scripted checks and the push gate decide whether a commit can be pushed.
+
 ## Glossary
 
 - <a id="glossary-api"></a>**API (application programming interface):** the interface a service offers to programs, such as the GitHub one used to read a branch head.
