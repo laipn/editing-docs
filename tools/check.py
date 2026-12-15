@@ -4,8 +4,8 @@
 usage: check.py DOC [--root DIR] [--skill SKILL.md] [--step-sections numbered|prolog] [--tool-section HEADING ...]
 
 Checks: readability, length limits, links (in the doc, out to other files and in from other docs under --root),
-headings, the enforcer check and the trigger index. Rule and trigger checks run only when the doc has a Triggers
-heading. Lists the doc leaves out (hedge words, acronyms, capital words, check ids) come from SKILL.md beside tools/.
+headings, the enforcer check and the trigger table. Rule and trigger checks run only when the doc has a Triggers
+table. Lists the doc leaves out (hedge words, acronyms, capital words, check ids) come from SKILL.md beside tools/.
 Prints one line per finding, one line per suppression, then "N findings not suppressed". Exit 1 on any finding.
 Standard library only.
 """
@@ -103,13 +103,17 @@ def main(argv=None):
     found = ec.step_size_warnings(L, is_step_section=pred)
     found += ec.readability_warnings(L, defaults=defaults, names=ec.GENERIC_IDS, tool_sections=a.tool_section)
     found += link_findings(a.doc, L, a.root)
-    tr = next((l.strip() for l in L if re.match(r'^#{1,6} Triggers$', l.strip())), None) if any('Runs when:' in l for l in L) else None
+    tr = next((l.strip() for l in L if re.match(r'^#{1,6} Triggers$', l.strip())), None)
+    if tr is None and any(re.match(r'^\|\s*Trigger\s*\|', l) for l in L):
+        h = next(k for k, l in enumerate(L) if re.match(r'^\|\s*Trigger\s*\|', l))  # a renamed Triggers heading still has its table
+        tr = next((L[k].strip() for k in range(h - 1, -1, -1) if L[k].startswith('#')), '## Triggers')
+    if not any(re.match(r'^\|\s*Trigger\s*\|', l) for l in L): tr = None  # only a doc with a trigger table
     if tr:
         lvl = tr.split(' ')[0]
         start = next((lvl + ' ' + t for t in ('Edit process', 'Prose', 'Readability') if heading_at(L, t) == lvl + ' ' + t), lvl + ' Readability')
         end = lvl + ' Links and glossary' if heading_at(L, 'Links and glossary') else lvl + ' Glossary'
         found += ec.pr11_checks(L, ec.GENERIC_IDS, a.doc, rules_start=start, rules_end=end)
-        found += ec.pr13_trigger_checks(L, triggers_heading=tr, rules_start=start, rules_end=end)
+        found += ec.pr13_trigger_checks(L, triggers_heading=tr, rules_start=start, rules_end=end, skill_text=open(a.skill, encoding='utf-8').read() if a.skill and os.path.exists(a.skill) else None)
     else:
         found += [f for f in ec.pr11_checks(L, ec.GENERIC_IDS, a.doc, rules_start='\x00', rules_end='\x00')]
     found += ec.recipe_placement_findings(L)

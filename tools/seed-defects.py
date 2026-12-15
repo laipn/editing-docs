@@ -19,7 +19,7 @@ _s = importlib.util.spec_from_file_location("pass_assist", os.path.join(os.path.
 PA = importlib.util.module_from_spec(_s); _s.loader.exec_module(PA)
 
 CATALOG = {  # pass -> defect types
- "Scripted check": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "missing-trigger", "unknown-trigger", "index-drift"],
+ "Scripted check": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "trigger-unlisted", "trigger-unknown-check"],
  "Similarity check": ["reworded-duplicate"],
  "Consistency check": ["conflicting-number"],
  "Reader check": ["missing-input"],
@@ -135,17 +135,30 @@ def plant(a):
                 elif ty == "redundant-link": txt = "See [Draft](#draft) and then [Draft](#draft) again for the rest of the build."
                 elif ty == "bare-this": txt = "This is the reason the next step runs."
                 elif ty == "spelled-duration": txt = "The step waits 12 seconds before it runs again."
-                elif ty in ("missing-trigger", "unknown-trigger", "index-drift"):
-                    if ty == "index-drift":
-                        tgt = [i for i, l in enumerate(L) if re.match(r"^\| [a-z\-]+ \| .*\| .*\[[^\]]+\]\(#[^)]+\), \[[^\]]+\]\(#[^)]+\) \|$", l) and (i + 1) not in used]
-                        if not tgt: skip(name, ty, "the doc has no trigger table row with two or more linked checks")
-                        i = rng.choice(tgt); l2 = re.sub(r", \[[^\]]+\]\(#[^)]+\) \|$", " |", L[i])
+                elif ty in ("trigger-unlisted", "trigger-unknown-check"):
+                    rows = [i for i, l in enumerate(L) if re.match(r"^\| [a-z\-]+ \| .*\| .*\[[^\]]+\]\(#[^)]+\) \|$", l)]
+                    if not rows: skip(name, ty, "the doc has no trigger table row with a linked check")
+                    if ty == "trigger-unknown-check":
+                        tgt = [i for i in rows if (i + 1) not in used]
+                        if not tgt: skip(name, ty, "every trigger table row is already used")
+                        i = rng.choice(tgt); l2 = re.sub(r" \|$", ", [No such check](#no-such-check) |", L[i])
                     else:
-                        tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*(Sentence length|Link text|Avoid "may"|Sentence case)', l) and " Runs when: " in l and (i + 1) not in used]
-                        if not tgt: tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*', l) and " Runs when: " in l and (i + 1) not in used]
-                        if not tgt: skip(name, ty, "the doc has no check bullet with a Runs when line")
-                        i = rng.choice(tgt)
-                        l2 = re.sub(r" Runs when: .*$", "", L[i]) if ty == "missing-trigger" else re.sub(r"Runs when: [a-z\-]+", "Runs when: no-such-trigger", L[i])
+                        # take one check out of every row that names it, so it is in no row of the table
+                        links = {}
+                        for i in rows:
+                            for lk in re.findall(r"(?:, )?\[[^\]]+\]\(#[^)]+\)", L[i]):
+                                links.setdefault(re.search(r"\(#([^)]+)\)", lk).group(1), []).append(i)
+                        cands = [a for a, ix in links.items() if all((i + 1) not in used for i in ix) and any(L[i].count("](#") > 1 for i in ix)]
+                        if not cands: skip(name, ty, "no linked check can be taken out of every row that names it")
+                        anc = rng.choice(sorted(cands))
+                        i = next((q for q, l in enumerate(L) if l.startswith('- <a id="%s"></a>' % anc)), links[anc][0])  # the finding names the check's own line
+                        for k in links[anc]:
+                            l3 = L[k]
+                            m = re.search(r", \[[^\]]+\]\(#" + re.escape(anc) + r"\)", l3)
+                            if m: l3 = l3[:m.start()] + l3[m.end():]
+                            else: l3 = re.sub(r"\[[^\]]+\]\(#" + re.escape(anc) + r"\), ", "", l3, count=1)
+                            edits[k + 1] = l3; used.add(k + 1)
+                        plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
                     if l2 == L[i]: skip(name, ty, "the edit left the line unchanged")
                     edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
                 elif ty in ("missing-enforcer", "unknown-enforcer", "judgment-mechanical"):

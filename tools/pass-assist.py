@@ -110,7 +110,10 @@ def f_necessity(pl, secs):
                     res.append({"line": items[j][0], "why": "restates the sentence at line %d" % items[i][0]})
     return res
 
+def pa_numbers_equal(a, b): return numbers(a) == numbers(b)
+
 def f_consistency(pl):
+    done_lines = set()
     idx = collections.defaultdict(list); items = []
     for n, t, _ in pl:
         for s in sentences(t):
@@ -125,7 +128,24 @@ def f_consistency(pl):
             n2, s2, c2 = items[j]
             if n2 == n: continue
             if len(c & c2) / len(c | c2) >= 0.6 and numbers(s) != numbers(s2) and (i, j) not in seen:
-                seen.add((i, j)); res += [{"line": n, "why": "numbers differ from line %d" % n2}, {"line": n2, "why": "numbers differ from line %d" % n}]
+                seen.add((i, j)); done_lines.add(tuple(sorted((n, n2)))); res += [{"line": n, "why": "numbers differ from line %d" % n2}, {"line": n2, "why": "numbers differ from line %d" % n}]
+    # A short sentence copied with one number changed can share fewer than 5 content words, so the overlap test above skips it.
+    # Two sentences on different lines that read the same once every number is replaced collide too, when the shared text has 5 or more words.
+    skel = lambda x: re.sub(r"\s+", " ", re.sub(r"\d+(?:\.\d+)?", "#", x.lower())).strip()
+    same = collections.defaultdict(list)
+    for n, t, _ in pl:
+        for s_ in sentences(t):
+            if re.search(r"\d", s_): same[skel(s_)].append((n, s_))
+    for k, v in same.items():
+        if len(k.split()) < 5: continue
+        for x in range(len(v)):
+            for y in range(x + 1, len(v)):
+                (n, s1), (n2, s2) = v[x], v[y]
+                if n == n2 or pa_numbers_equal(s1, s2): continue
+                pair = tuple(sorted((n, n2)))
+                if pair in done_lines: continue
+                done_lines.add(pair)
+                res += [{"line": n, "why": "numbers differ from line %d" % n2}, {"line": n2, "why": "numbers differ from line %d" % n}]
     return res
 
 def f_alias(text):
@@ -150,15 +170,45 @@ def f_heading_collision(text, secs):
     norm = lambda t: re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", "", re.sub(r"s\b", "", t.lower()))).strip()
     d = collections.defaultdict(list)
     for s in secs: d[norm(re.sub(r"<[^>]+>|\[|\]|\([^)]*\)", "", s["title"]))].append(s["start"])
-    return [{"line": n, "why": "heading shares its wording with another"} for v in d.values() if len(v) > 1 for n in v]
+    res = [{"line": n, "why": "heading shares its wording with another"} for v in d.values() if len(v) > 1 for n in v]
+    # A near-duplicate also drops the last letter of a heading that already ends in "s", such as "Edit proces" beside "Edit process",
+    # which the plural rule above turns into two different forms. Two headings collide when one form is the other plus a final "s".
+    keys = sorted(d)
+    flagged = {r["line"] for r in res}
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            if a and (a + "s" == b or b + "s" == a):
+                for n in d[a] + d[b]:
+                    if n not in flagged: res.append({"line": n, "why": "heading differs from another only by a final s"}); flagged.add(n)
+    return sorted(res, key=lambda r: r["line"])
 
 def f_heading_fit(secs):
     res = []
     for s in secs:
         toks = [w for w in re.findall(r"[a-z]{4,}", s["title"].lower()) if w not in STOP]
-        body = "\n".join(s["body"].split("\n")[1:12]).lower()
-        if toks and not any(w[:5] in body for w in toks) and len(body) > 200: res.append({"line": s["start"], "why": "no word of the heading appears in the section's opening"})
+        raw = "\n".join(s["body"].split("\n")[1:12])
+        body = raw.lower()
+        if not toks or len(body) <= 200: continue
+        hit = [w for w in toks if w[:5] in body]
+        if not hit: res.append({"line": s["start"], "why": "no word of the heading appears in the section's opening"}); continue
+        # A heading of two or more content words that shares only a minority of them with its opening fits only
+        # when a shared word is used as an ordinary word: lowercase, first in its sentence, or a name in code,
+        # a code span or a diagram. A match that is only a capitalized label mid-sentence does not show a fit.
+        if len(toks) >= 2 and len(hit) * 2 <= len(toks) and not _ordinary_hit(raw, hit):
+            res.append({"line": s["start"], "why": "only a capitalized label in the section's opening matches the heading"})
     return res
+
+def _ordinary_hit(raw, hit):
+    F = chr(96) * 3
+    spans = [(x.start(), x.end()) for x in re.finditer(r"(?ms)^[ \t]*" + F + r".*?(?:^[ \t]*" + F + r"|\Z)", raw)]
+    spans += [(x.start(), x.end()) for x in re.finditer(chr(96) + "[^" + chr(96) + "]*" + chr(96), raw)]
+    for m in re.finditer(r"[A-Za-z][a-z\-]*", raw):
+        w = m.group(0).lower()
+        if not any(w.startswith(h[:5]) for h in hit): continue
+        if m.group(0)[0].islower() or any(a <= m.start() < b for a, b in spans): return True
+        pre = raw[:m.start()].rstrip()
+        if pre == "" or pre[-1] in ".!?:\n|(" or pre.endswith("-") or (pre[-1] in "*_>" and (len(pre) < 2 or pre[-2] in "\n ")): return True
+    return False
 
 def f_pronoun(pl):
     res = []

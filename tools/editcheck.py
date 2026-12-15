@@ -305,8 +305,8 @@ GENERIC_IDS.update(C8_KINDS)
 GENERIC_IDS.update({'redundant-link': 'finding: redundant link', 'bare-this': 'finding: bare this', 'nested-parentheses': 'finding: nested parentheses',
                     'spelled-out-duration': 'finding: spelled-out duration', 'heading-collision': 'finding: heading collision',
                     'missing-enforcer': 'finding: missing enforcer', 'unknown-enforcer': 'finding: unknown enforcer', 'judgment-is-mechanical': 'finding: judgment is mechanical',
-                    'bad-suppression': 'finding: bad suppression', 'missing-trigger': 'finding: missing trigger', 'unknown-trigger': 'finding: unknown trigger',
-                    'trigger-index-drift': 'finding: trigger index drift', 'bad-link': 'finding: bad link', 'recipe-placement': 'finding: recipe placement'})
+                    'bad-suppression': 'finding: bad suppression', 
+                    'trigger-table-mismatch': 'finding: trigger table mismatch', 'bad-link': 'finding: bad link', 'recipe-placement': 'finding: recipe placement'})
 
 def apply_suppressions(lines, warnings, names=None):
     names = GENERIC_IDS if names is None else names
@@ -463,38 +463,43 @@ def pr11_checks(L, check_ids=None, doc_path=None, rules_start='#### Readability'
             i+=1
     return out
 
-def pr13_trigger_checks(L, triggers_heading='#### Triggers', rules_start='#### Readability', rules_end='#### Links and glossary'):
+def pr13_trigger_checks(L, triggers_heading='#### Triggers', rules_start='#### Readability', rules_end='#### Links and glossary', skill_text=None):
+    """Trigger table mismatch, in both directions: every edit check the doc defines appears in at least one row of the
+    Triggers table, and every check a row names matches an edit check. The checks come from passlib.edit_check_entries.
+    A doc that defines no edit checks of its own, such as a domain doc, is matched against the edit checks of skill_text,
+    the edit-skill doc it binds to; a link in its table to that doc's Triggers section stands for the checks of that row."""
+    from passlib import edit_check_entries
     _lvl=len(triggers_heading.split(' ')[0])
     out=[]
     ta=next((i for i,l in enumerate(L) if l.startswith(triggers_heading)),None)
-    table={}; rowline={}
-    if ta is None: out.append('finding: trigger index drift: line 1: the doc has no Triggers section with the trigger table')
-    else:
-        for k in range(ta+1,len(L)):
-            if re.match(r'^#{1,%d} ' % _lvl, L[k]): break
-            m=re.match(r'^\| ([a-z][a-z\-]*) \| .*? \| (.*) \|$',L[k])
-            if m and m.group(1)!='Trigger': table[m.group(1)]=set(re.findall(r'\]\(#([^)]+)\)',m.group(2))); rowline[m.group(1)]=k+1
-        if not table: out.append('finding: trigger index drift: line %d: the Triggers section has no trigger table' % (ta+1))
-    a=next((i for i,l in enumerate(L) if l.startswith(rules_start)),None); b=next((i for i,l in enumerate(L) if l.startswith(rules_end)),None)
-    bound={t:set() for t in table}
-    if a is not None and b is not None:
-        i=a
-        while i<b:
-            m=re.match(r'^- ((?:<a id="[^"]+"></a>)+)\*\*(.+?):?\*\*',L[i])
-            if m and m.group(2)!='Findings here':
-                label=m.group(2); aid=re.search(r'id="([^"]+)"',m.group(1)).group(1); i0=i+1; j=i+1
-                while j<b and not re.match(r'^- ',L[j]) and not L[j].startswith(('#','<details')): j+=1
-                body=' '.join(L[i:j]); i=j
-                rm=re.search(r'Runs when: (.+?)\.(?:\s|$)',body)
-                if not rm: out.append('finding: missing trigger: line %d: %s has no Runs when line' % (i0,label)); continue
-                for t in [x.strip() for x in rm.group(1).split(',')]:
-                    if t not in table: out.append('finding: unknown trigger: line %d: %s names %s, which the Triggers table does not list' % (i0,label,t))
-                    else: bound[t].add(aid)
-            else: i+=1
-        for t,rs in bound.items():
-            if rs!=table[t]:
-                d1=sorted(rs-table[t]); d2=sorted(table[t]-rs)
-                out.append('finding: trigger index drift: line %d: trigger %s row differs from the Runs when lines (rules missing from the row: %s; rules in the row that do not name it: %s)' % (rowline[t],t,', '.join(d1) or 'none',', '.join(d2) or 'none'))
+    if ta is None:
+        out.append('finding: trigger table mismatch: line 1: the doc has no Triggers section with the trigger table'); return out
+    rows=[]
+    for k in range(ta+1,len(L)):
+        if re.match(r'^#{1,%d} ' % _lvl, L[k]): break
+        m=re.match(r'^\| ([a-z][a-z\-]*) \| .*? \| (.*) \|$',L[k])
+        if m and m.group(1)!='Trigger': rows.append((k+1, m.group(1), m.group(3-1)))
+    if not rows:
+        out.append('finding: trigger table mismatch: line %d: the Triggers section has no trigger table' % (ta+1)); return out
+    if skill_text is None:
+        import os as _os
+        _sp=_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),'SKILL.md')  # the edit-skill doc beside tools/
+        if _os.path.exists(_sp): skill_text=open(_sp,encoding='utf-8').read()
+    own=edit_check_entries('\n'.join(L))
+    checks=own if own else (edit_check_entries(skill_text) if skill_text else [])
+    anchors={c['anchor'] for c in checks}
+    names={c['name'].lower() for c in checks}
+    listed=set()
+    for ln, trig, cell in rows:
+        for text, target in re.findall(r'\[([^\]]+)\]\(([^)\s]+)\)', cell):
+            anchor=target.split('#',1)[1] if '#' in target else None
+            if anchor=='triggers' and not own: continue  # a domain doc points at the trigger rows of edit-skill
+            listed.add(anchor)
+            if anchor not in anchors and text.strip().lower() not in names:
+                out.append('finding: trigger table mismatch: line %d: the %s row names %s, which matches no edit check' % (ln, trig, text.strip()))
+    for c in own:
+        if c['anchor'] not in listed:
+            out.append('finding: trigger table mismatch: line %d: %s is in no row of the Triggers table' % (c['line'], c['name']))
     return out
 
 

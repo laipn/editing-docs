@@ -5,7 +5,8 @@ The script finds candidates; a human or agent decides. It never edits a doc.
 
 Pipeline
 1. Split each markdown doc into sentences (bullets, paragraphs, table cells).
-   Ignore front matter, fenced code blocks, headings, and the table of contents.
+   Ignore fenced code blocks, headings, and the table of contents. Front matter text is read too,
+   without its keys, so a body copy of the description is compared; a list of names is left out.
    Markdown links become their text; link targets are remembered.
 2. Score every sentence pair (within and across files) two ways:
    lexical  = TF-IDF cosine over stemmed content words (unigrams + bigrams)
@@ -150,7 +151,15 @@ def parse_doc(path, label):
         if in_front:
             if n > 1 and line.strip() == "---":
                 in_front = False
-            continue
+                prev_line = line
+                continue
+            # Front matter text is compared too, so a body copy of the description is found.
+            # A key such as "description:" is dropped, and a list of names such as triggers is left out.
+            fm = re.match(r"^([A-Za-z_-]+):\s*(.*)$", line.strip())
+            if not fm or fm.group(1) == "triggers" or not fm.group(2) or fm.group(2).startswith("["):
+                prev_line = line
+                continue
+            line = fm.group(2)
         if line.lstrip().startswith("```"):
             in_fence = not in_fence
             continue

@@ -33,3 +33,20 @@ def section_of_line(secs, line):
     for s in secs:
         if s["start"] <= line <= s["end"]: k = s["key"]
     return k
+
+def edit_check_entries(text):
+    """The edit checks a doc defines: each top-level anchored bold entry whose own text has an "Enforced by:" sentence.
+    Returns a list of dicts with name (the bold label), anchor (its first anchor), line (1-based) and body (the entry's text).
+    check.py, the trigger table check and push-gate.py all read the checks through this one parser."""
+    L = text.split("\n"); out = []; fence = False; starts = []
+    for i, l in enumerate(L):
+        if l.strip().startswith(chr(96) * 3): fence = not fence; continue
+        if not fence and (re.match(r"^- ", l) or l.startswith(("#", "<details"))): starts.append(i)
+    for k, i in enumerate(starts):
+        m = re.match(r'^- ((?:<a id="[^"]+"></a>)+)\*\*(.+?):?\*\*', L[i])
+        if not m: continue
+        j = starts[k + 1] if k + 1 < len(starts) else len(L)
+        body = " ".join(L[i:j])
+        if "Enforced by:" in body:
+            out.append({"name": m.group(2).strip(), "anchor": re.search(r'id="([^"]+)"', m.group(1)).group(1), "line": i + 1, "body": body})
+    return out

@@ -13,8 +13,10 @@ It refuses (exit 1, one "REFUSED:" line for each reason) unless, for the doc tex
      its scope (the touched sections, or every section on a full review);
   5. on a full review, the planted-defect proof (with a clean hand fix gate selftest) is for this text and shows no miss;
      with --decisions FILE, no hand fix in that log lacks a root-cause rule, or is verified without a rerun proof (hand-fix-check.py);
-  6. the commit message has one "Edit checks:" line that names only passes of the recipe, spelled as the doc spells
-     them, and names every pass the commit's tier requires. Any other text there fails the gate.
+  6. the commit message has one "Edit checks:" line that names only edit checks: a pass of the recipe, or an edit check
+     the doc or edit-skill defines (an anchored bold entry with an "Enforced by:" sentence), spelled as the
+     doc spells it, and names every pass the commit's tier requires. Any other text there fails the gate. A named edit
+     check outside the recipe needs a notes file only when its enforcer has a judgment part.
 The tier is a full review when the doc has no earlier "Full review:" commit, or when more than the recipe's share of
 its lines changed since that commit. A full review commit's message starts with "Full review:".
 With --append-log it then appends one line for each check to the review log, from the proofs and notes. It never edits
@@ -22,7 +24,7 @@ the doc.
 """
 import argparse, datetime, hashlib, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from passlib import lf, sha_text, slug, sections, touched
+from passlib import lf, sha_text, slug, sections, touched, edit_check_entries
 
 def recipe(doc):
     m = re.search(r'<a id="recipe-push-gate"></a>(.*?)(?=\n- <a id="|\n</details>)', doc, re.S)
@@ -32,6 +34,11 @@ def recipe(doc):
         mm = re.match(r"\s+- ([A-Za-z ]+): (.*?)\.?\s*$", line)
         if mm: r[mm.group(1).strip().lower().replace(" checks", " passes")] = mm.group(2).strip()  # "Scripted checks" and "Scripted passes" name the same key
     return r
+def edit_checks(text):
+    """The edit checks a doc defines, as {lower name: (name, entry text)}, from the shared parser in passlib.
+    A domain doc's own edit checks count too."""
+    return {e["name"].lower(): (e["name"], e["body"]) for e in edit_check_entries(text)}
+def is_judgment(body): return bool(re.search(r"Enforced by:.*?judgment \(", body))
 def names(s): return [x.strip() for x in re.split(r",\s*", s) if x.strip()]
 def git(repo, *args):
     r = subprocess.run(["git", "--no-pager", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
@@ -41,7 +48,7 @@ def sha(b): return hashlib.sha256(b).hexdigest()
 TYPE_TO_ID = {"long-sentence": "sentence-too-long", "may-word": "avoid-may", "hedge-word": "hedge-word", "redundant-link": "redundant-link", "bare-this": "bare-this",
               "nested-parentheses": "nested-parentheses", "spelled-duration": "spelled-out-duration", "missing-enforcer": "missing-enforcer",
               "unknown-enforcer": "unknown-enforcer", "judgment-mechanical": "judgment-is-mechanical", "duplicate-heading": "heading-collision", "near-duplicate-heading": "heading-collision",
-              "missing-trigger": "missing-trigger", "unknown-trigger": "unknown-trigger", "index-drift": "trigger-index-drift"}
+              "trigger-unlisted": "trigger-table-mismatch", "trigger-unknown-check": "trigger-table-mismatch"}
 
 def main():
     ap = argparse.ArgumentParser()
@@ -55,8 +62,11 @@ def main():
         print("REFUSED: the doc's push gate recipe (recipe-push-gate) is missing or incomplete"); return 1
     scripted, judgment = names(rc["scripted passes"]), names(rc["judgment passes"])
     known = {n.lower(): n for n in scripted + judgment}
+    checks = edit_checks(text)
     skill = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "SKILL.md")
-    stext = lf(skill) if os.path.exists(skill) else ""  # a doc bound to edit-skill names passes that live in edit-skill
+    stext = lf(skill) if os.path.exists(skill) else ""  # a doc bound to edit-skill names edit checks that live in edit-skill
+    for k, v in edit_checks(stext).items(): checks.setdefault(k, v)
+    for k, (n, _) in checks.items(): known.setdefault(k, n)  # every real edit check, read from the doc's own check entries, so the list can't drift from the recipe
     labels = {l.lower() for l in re.findall(r"\*\*([^*]+?):?\*\*", text + chr(10) + stext)}
     for n in scripted + judgment:
         if n.lower() not in labels: bad.append("recipe names '%s', which is not a pass or rule in the doc" % n)
@@ -117,6 +127,7 @@ def main():
     N = {}
     for n in named:
         if n in scripted or n in exempt: continue
+        if n not in judgment and not is_judgment(checks.get(n.lower(), (n, ""))[1]): continue  # a check with no judgment part writes no notes file
         d = load(slug(n) + ".notes.json"); N[n] = d
         if not d: continue
         miss = [k for k in scope if k not in d.get("entries", {})]

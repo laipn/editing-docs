@@ -37,14 +37,16 @@ class Plants(unittest.TestCase):
     def test_may(self):
         self.plant("Every edit check flags each issue it finds.", "Every edit check may flag each issue it finds.", "finding: may used")
 
-    def test_missing_trigger(self):
-        self.plant("Enforced by: judgment (Reader check). Runs when: every-edit.", "Enforced by: judgment (Reader check).", "finding: missing trigger")
+    def test_trigger_table_unlisted_check(self):
+        # direction 1: a check that no row of the Triggers table names
+        self.plant("[Reader check](#reader-check), ", "", "finding: trigger table mismatch")
 
-    def test_unknown_trigger(self):
-        self.plant("Enforced by: judgment (Reader check). Runs when: every-edit.", "Enforced by: judgment (Reader check). Runs when: on-tuesday.", "finding: unknown trigger")
+    def test_trigger_table_unknown_check(self):
+        # direction 2: a row that names something that is not an edit check
+        self.plant("[Reader check](#reader-check), ", "[Reader check](#reader-check), [No such check](#no-such-check), ", "finding: trigger table mismatch")
 
-    def test_index_drift(self):
-        self.plant("[Reader check](#reader-check), ", "", "finding: trigger index drift")
+    def test_no_runs_when_lines(self):
+        self.assertNotRegex(SKILL, "Runs when: [a-z]")
 
     def test_unknown_enforcer(self):
         self.plant("Enforced by: judgment (Reader check).", "Enforced by: check.py no-such-check.", "finding: unknown enforcer")
