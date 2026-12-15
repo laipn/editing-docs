@@ -637,9 +637,32 @@ def main():
                     help="comma-separated headings whose rules apply to every edit; a pointer between two of them adds nothing")
     ap.add_argument("--model", default="sentence-transformers/all-MiniLM-L6-v2")
     ap.add_argument("--no-semantic", action="store_true", help="lexical scores only")
+    ap.add_argument("--changed-from", metavar="BASE_DOC",
+                    help="the doc's text before the edit: list only the matches that include a sentence on a line the edit changed or added (a normal edit); leave it out on a full review, which compares every match")
     args = ap.parse_args()
 
     import numpy as np
+    changed_lines = None
+    if args.changed_from:
+        import difflib
+        if len(args.docs) != 1:
+            print("FAILED: --changed-from works with one doc", file=sys.stderr)
+            sys.exit(2)
+        old = Path(args.changed_from).read_text(encoding="utf-8").splitlines()
+        new = Path(args.docs[0]).read_text(encoding="utf-8").splitlines()
+        changed_lines = set()
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+            if tag == "equal":
+                continue
+            changed_lines.update(range(j1 + 1, j2 + 1))
+            if tag == "delete":
+                # a deletion touches the line that now follows it, and the line before it
+                changed_lines.update({j1, j1 + 1})
+    first_label = args.docs[0]
+
+    def touches(s):
+        return s["file"] == first_label and s["line"] in changed_lines
+
     sentences_all, blocks, sections = [], [], []
     for d in args.docs:
         ss, bb, sc = parse_doc(d, d)
@@ -711,6 +734,8 @@ def main():
             "cross_file": a["file"] != b["file"],
             "see_link": links_section(a, b) or links_section(b, a),
         })
+    if changed_lines is not None:
+        pairs = [p for p in pairs if touches(sentences[p["a"]]) or touches(sentences[p["b"]])]
     candidates = len(pairs)
     pairs.sort(key=lambda p: -p["combined"])
     seeds = [(sentences[p["a"]]["gid"], sentences[p["b"]]["gid"]) for p in pairs]
@@ -737,6 +762,8 @@ def main():
             sub = [float(score[a, b]) for k, a in enumerate(members) for b in members[k + 1:]]
             clusters.append({"members": sorted(members), "size": len(members), "sections": len(sc),
                              "mean_score": round(sum(sub) / len(sub), 3)})
+        if changed_lines is not None:
+            clusters = [c for c in clusters if any(touches(sentences[m]) for m in c["members"])]
         clusters.sort(key=lambda c: (-c["mean_score"] * math.log(1 + c["size"])))
         for r, c in enumerate(clusters, 1):
             c["rank"] = r
@@ -751,7 +778,11 @@ def main():
         pointer_repeats = finish_pointers(items, mats, sentences_all, Eall if use_sem else np.zeros((len(sentences_all), 1)), args)
         if not use_sem:
             pass
+    if changed_lines is not None:
+        pointer_repeats = [r for r in pointer_repeats if touches(sentences_all[items[r["pointer_item"]]["s"]]) or touches(sentences_all[r["y"]])]
     adds_nothing = [k for k, it in enumerate(items) if it["flags"]]
+    if changed_lines is not None:
+        adds_nothing = [k for k in adds_nothing if touches(sentences_all[items[k]["s"]]) or any(touches(sentences_all[g]) for g in items[k]["t_sent_gids"])]
     for k in range(len(items)):
         items[k]["id"] = k
     pointer_repeats = pointer_repeats[: args.max_pointers]
@@ -805,6 +836,8 @@ def main():
         f["thr"] = sp.null(f["a1"] - f["a0"] + 1, f["b1"] - f["b0"] + 1)
         f["margin"] = f["sim"] - f["thr"]
     found = [f for f in found if f["margin"] >= 0 and (f["a1"] > f["a0"] or f["b1"] > f["b0"])]
+    if changed_lines is not None:
+        found = [f for f in found if any(touches(sentences_all[g]) for g in range(f["a0"], f["a1"] + 1)) or any(touches(sentences_all[g]) for g in range(f["b0"], f["b1"] + 1))]
     spans = dedupe_spans(found)
     spans.sort(key=lambda f: -(f["sim"] * math.sqrt(f["a1"] - f["a0"] + f["b1"] - f["b0"] + 2)))
     n_spans = len(spans)
@@ -819,6 +852,7 @@ def main():
              "units": len(units), "span_cap_sentences": cap, "span_pairs_found": n_spans, "span_pairs_listed": len(spans),
              "pointer_target_cap_words": cap_words,
              "span_pair_floor": round(pair_floor, 3),
+             "changed_from": args.changed_from, "changed_lines": len(changed_lines) if changed_lines is not None else None,
              "span_baselines": {f"{k[0]}x{k[1]}": round(v, 3) for k, v in sorted(sp.cache.items())},
              "semantic": use_sem, "model": args.model if use_sem else None,
              "thresholds": {"lexical": args.lex_threshold, "semantic": args.sem_threshold,
@@ -849,6 +883,7 @@ def main():
            f"Sentences: {n} (all {len(sentences_all)}). Pairs scored: {stats['pairs_scored']}. Over threshold: {candidates}. Shortlisted: {len(pairs)}. Clusters (3+): {len(clusters)}. "
            f"Pointers resolved: {len(items)} (adding nothing: {len(adds_nothing)}; expanding to a repeat: {len(pointer_repeats)}). Span pairs: {n_spans}.", "",
            f"Thresholds: lexical >= {args.lex_threshold}, semantic >= {args.sem_threshold}, key-term overlap >= {args.overlap_threshold} (any one), cap {args.max_pairs}; combined = {stats['combined_score']}.", "",
+           *(["Scope: edit. Only the matches that include a sentence on one of the %d lines changed since %s are listed; a full review lists every match." % (len(changed_lines), args.changed_from), ""] if changed_lines is not None else []),
            "Candidates only; read each pair and decide real repeat, merge into one referenced home, or different rules.", "", "## Pairs", ""]
     for p in pairs:
         a, b = sentences[p["a"]], sentences[p["b"]]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the scripted passes of one doc and write one proof file for each.
 
-usage: run-passes.py --doc DOC.md --check check.py [--similarity sentence-similarity.py] [--pre-fix-doc FILE] [--out DIR] [--only check|similarity]
+usage: run-passes.py --doc DOC.md --check check.py [--similarity sentence-similarity.py] [--pre-fix-doc FILE] [--changed-from BASE_DOC] [--out DIR] [--only check|similarity]
 
 The proof files go to <doc folder>/.passes/ unless --out says otherwise. Each one records the SHA-256 of the exact doc
 text it checked, the tool's version and hash, its counts and the time. --pre-fix-doc is the text before the edit's
@@ -45,6 +45,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--doc", required=True); ap.add_argument("--check", required=True)
     ap.add_argument("--similarity"); ap.add_argument("--out"); ap.add_argument("--pre-fix-doc")
+    ap.add_argument("--changed-from", help="the doc before the edit: on a normal edit, the Similarity check then lists only the matches that include a sentence on a changed line; leave it out on a full review")
     ap.add_argument("--only", choices=["check", "similarity"])
     a = ap.parse_args()
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.doc)), ".passes")
@@ -76,12 +77,16 @@ def main():
     if a.similarity and a.only in (None, "similarity"):
         tmp = tempfile.mkdtemp()
         jp, mp = os.path.join(tmp, "sim.json"), os.path.join(tmp, "sim.md")
-        rc, so, se = run([sys.executable, a.similarity, a.doc, "--json", jp, "--md", mp])
+        cmd = [sys.executable, a.similarity, a.doc, "--json", jp, "--md", mp]
+        if a.changed_from:
+            cmd += ["--changed-from", a.changed_from]
+        rc, so, se = run(cmd)
         p = {"pass": "Similarity check", "doc_sha256": dsha, **tool_info(a.similarity), "exit_code": rc, "ran_at": now()}
         if rc == 0 and os.path.exists(jp):
             d = json.load(open(jp, encoding="utf-8")); st = d.get("stats", {})
             p.update({"clusters": len(d.get("clusters", [])), "pairs": len(d.get("pairs", [])),
                       "pointers_adding_nothing": st.get("pointers_adding_nothing"),
+                      "changed_from": st.get("changed_from"), "changed_lines": st.get("changed_lines"),
                       "meaning_score": bool(st.get("semantic")) and "semantic" in str(st.get("combined_score"))})
             shutil.move(jp, os.path.join(out, "similarity.json")); shutil.move(mp, os.path.join(out, "similarity.md"))
         else: p.update({"failed": True, "meaning_score": False, "clusters": None})

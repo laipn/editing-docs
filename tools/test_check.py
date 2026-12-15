@@ -38,16 +38,16 @@ class Plants(unittest.TestCase):
         self.plant("Every edit check flags each issue it finds.", "Every edit check may flag each issue it finds.", "finding: may used")
 
     def test_missing_trigger(self):
-        self.plant("Enforced by: judgment (Name formatting). Runs when: every-edit.", "Enforced by: judgment (Name formatting).", "finding: missing trigger")
+        self.plant("Enforced by: judgment (Reader check). Runs when: every-edit.", "Enforced by: judgment (Reader check).", "finding: missing trigger")
 
     def test_unknown_trigger(self):
-        self.plant("Enforced by: judgment (Name formatting). Runs when: every-edit.", "Enforced by: judgment (Name formatting). Runs when: on-tuesday.", "finding: unknown trigger")
+        self.plant("Enforced by: judgment (Reader check). Runs when: every-edit.", "Enforced by: judgment (Reader check). Runs when: on-tuesday.", "finding: unknown trigger")
 
     def test_index_drift(self):
-        self.plant("[Name formatting](#name-formatting), ", "", "finding: trigger index drift")
+        self.plant("[Reader check](#reader-check), ", "", "finding: trigger index drift")
 
     def test_unknown_enforcer(self):
-        self.plant("Enforced by: judgment (Name formatting).", "Enforced by: check.py no-such-check.", "finding: unknown enforcer")
+        self.plant("Enforced by: judgment (Reader check).", "Enforced by: check.py no-such-check.", "finding: unknown enforcer")
 
     def test_bad_link(self):
         self.plant("(see [Reader check](#reader-check))", "(see [Reader check](#no-such-anchor))", "finding: bad link")
