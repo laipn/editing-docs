@@ -32,10 +32,10 @@ class Plants(unittest.TestCase):
         self.assertIn(finding, out)
 
     def test_hedge_word(self):
-        self.plant("Every rule and pass flags each issue it finds.", "Every rule and pass basically flags each issue it finds.", "finding: hedge word")
+        self.plant("Every edit check flags each issue it finds.", "Every edit check basically flags each issue it finds.", "finding: hedge word")
 
     def test_may(self):
-        self.plant("Every rule and pass flags each issue it finds.", "Every rule and pass may flag each issue it finds.", "finding: may used")
+        self.plant("Every edit check flags each issue it finds.", "Every edit check may flag each issue it finds.", "finding: may used")
 
     def test_missing_trigger(self):
         self.plant("Enforced by: judgment (Model guidance). Runs when: every-edit.", "Enforced by: judgment (Model guidance).", "finding: missing trigger")
@@ -50,7 +50,7 @@ class Plants(unittest.TestCase):
         self.plant("Enforced by: judgment (Model guidance).", "Enforced by: check.py no-such-check.", "finding: unknown enforcer")
 
     def test_bad_link(self):
-        self.plant("(see [Reader pass](#reader-pass))", "(see [Reader pass](#no-such-anchor))", "finding: bad link")
+        self.plant("(see [Reader check](#reader-check))", "(see [Reader check](#no-such-anchor))", "finding: bad link")
 
     def test_heading_collision(self):
         code, out = run_check("# Doc\n\n### Timing\n\nText here.\n\n### Timings\n\nMore text.\n")

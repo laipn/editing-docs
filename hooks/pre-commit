@@ -4,7 +4,7 @@
 root=$(git rev-parse --show-toplevel) || exit 1
 cd "$root" || exit 1
 status=0
-for doc in SKILL.md README.md AGENTS.md triggers.md; do
+for doc in SKILL.md README.md AGENTS.md CLAUDE.md triggers.md; do
   python3 tools/check.py "$doc" --root . >/tmp/edit-skill-check.$$ 2>&1 || { echo "pre-commit: $doc has findings:"; cat /tmp/edit-skill-check.$$; status=1; }
 done
 rm -f /tmp/edit-skill-check.$$

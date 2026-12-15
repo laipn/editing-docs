@@ -11,9 +11,9 @@ It refuses (exit 1, one "REFUSED:" line for each reason) unless, for the doc tex
   3. the similarity proof has a meaning score and did not fail;
   4. every judgment pass named in the commit message has a notes file for this text that covers every section in
      its scope (the touched sections, or every section on a full review);
-  5. on a full review, the planted-defect proof (with a clean hand fix gate selftest) is for this text and shows no miss; the fresh-reviewer proof is never required and never blocks;
+  5. on a full review, the planted-defect proof (with a clean hand fix gate selftest) is for this text and shows no miss;
      with --decisions FILE, no hand fix in that log lacks a root-cause rule, or is verified without a rerun proof (hand-fix-check.py);
-  6. the commit message has one "Edit passes:" line that names only passes of the recipe, spelled as the doc spells
+  6. the commit message has one "Edit checks:" line that names only passes of the recipe, spelled as the doc spells
      them, and names every pass the commit's tier requires. Any other text there fails the gate.
 The tier is a full review when the doc has no earlier "Full review:" commit, or when more than the recipe's share of
 its lines changed since that commit. A full review commit's message starts with "Full review:".
@@ -30,7 +30,7 @@ def recipe(doc):
     r = {}
     for line in m.group(1).split("\n"):
         mm = re.match(r"\s+- ([A-Za-z ]+): (.*?)\.?\s*$", line)
-        if mm: r[mm.group(1).strip().lower()] = mm.group(2).strip()
+        if mm: r[mm.group(1).strip().lower().replace(" checks", " passes")] = mm.group(2).strip()  # "Scripted checks" and "Scripted passes" name the same key
     return r
 def names(s): return [x.strip() for x in re.split(r",\s*", s) if x.strip()]
 def git(repo, *args):
@@ -78,14 +78,14 @@ def main():
     need = full if tier == "full review" else every
     msg = open(a.message_file, encoding="utf-8").read().replace("\r\n", "\n")
     if tier == "full review" and not msg.startswith("Full review:"): bad.append("a full review commit message must start with 'Full review:' (%s)" % why)
-    lines = [l for l in msg.split("\n") if l.startswith("Edit passes:")]; named = []
-    if len(lines) != 1: bad.append("the message needs exactly one 'Edit passes:' line, found %d" % len(lines))
+    lines = [l for l in msg.split("\n") if l.startswith(("Edit checks:", "Edit passes:"))]  # "Edit passes:" is the older label; named = []
+    if len(lines) != 1: bad.append("the message needs exactly one 'Edit checks:' line, found %d" % len(lines))
     else:
-        for tok in [t.strip().rstrip(".") for t in re.split(r"[,;]", lines[0][len("Edit passes:"):]) if t.strip()]:
+        for tok in [t.strip().rstrip(".") for t in re.split(r"[,;]", lines[0].split(":", 1)[1]) if t.strip()]:
             if tok.lower() in known: named.append(known[tok.lower()])
             else: bad.append("'%s' is not a pass name in the recipe" % tok[:60])
     for n in need:
-        if n not in named: bad.append("the %s tier needs '%s' in the Edit passes line" % (tier, n))
+        if n not in named: bad.append("the %s tier needs '%s' in the Edit checks line" % (tier, n))
     pdir = a.proofs or os.path.join(os.path.dirname(os.path.abspath(a.doc)), ".passes")
     tools = {os.path.basename(p): sha(open(p, "rb").read()) for p in a.tool_path}
     P = {}
@@ -105,11 +105,11 @@ def main():
         elif p.get("tool") in tools and tools[p["tool"]] != p["tool_sha256"]: bad.append("the proof for '%s' was made by another version of %s" % (n, p["tool"]))
         elif tools and p.get("tool") not in tools: bad.append("no --tool-path given for %s, so its hash can't be checked" % p.get("tool"))
         if p.get("pass") != n: bad.append("the proof file for '%s' is for '%s'" % (n, p.get("pass")))
-        if n == "Check pass":
+        if n == "Scripted check":
             if p.get("findings") != 0: bad.append("check.py gave %s findings, not 0" % p.get("findings"))
             if p.get("findings_line") != 0: bad.append("check.py did not end with '0 findings not suppressed'")
             if any(f for f in (os.listdir(pdir) if os.path.isdir(pdir) else []) if re.search(r"baseline|accepted", f, re.I)): bad.append("a baseline file is in the proof folder; a baseline is not accepted")
-        if n == "Similarity pass":
+        if n == "Similarity check":
             if not p.get("meaning_score"): bad.append("the similarity run has no meaning score")
             if p.get("clusters") is None: bad.append("the similarity proof has no cluster count")
     # notes files
@@ -135,17 +135,11 @@ def main():
     if tier == "full review":
         DT = load("defect-test.json")
         if DT:
-            if not DT.get("ok") or DT.get("hard_misses"): bad.append("the planted-defect test has %s misses" % DT.get("hard_misses"))
+            if not DT.get("ok") or DT.get("hard_misses"): bad.append("the planted-defect check has %s misses" % DT.get("hard_misses"))
             hs = DT.get("hand_fix_selftest")
-            if not hs or hs.get("missed") or hs.get("false_positives"): bad.append("the planted-defect test has no clean hand fix gate selftest (got %s)" % hs)
+            if not hs or hs.get("missed") or hs.get("false_positives"): bad.append("the planted-defect check has no clean hand fix gate selftest (got %s)" % hs)
             for n in full:
-                if DT["per_pass"].get(n, {}).get("planted", 0) < 2: bad.append("the planted-defect test planted fewer than 2 defects for '%s'" % n)
-        # The fresh reviewer is never a push precondition (owner decision, 2026-12-15): read its proof only for the review log,
-        # and never refuse because it is missing, failed, or found misses.
-        frp = os.path.join(pdir, "fresh-review.json")
-        if os.path.exists(frp):
-            try: FR = json.load(open(frp, encoding="utf-8"))
-            except Exception: FR = None
+                if DT["per_pass"].get(n, {}).get("planted", 0) < 2: bad.append("the planted-defect check planted fewer than 2 defects for '%s'" % n)
     if bad:
         for b in bad: print("REFUSED:", b)
         print("tier: %s (%s)" % (tier, why)); return 1
@@ -154,7 +148,7 @@ def main():
     return 0
 
 def append_log(a, text, base_text, tier, P, N, DT, FR, dsha, HF):
-    chk = P.get("Check pass") or {}; supp_now = {}; supp_base = {}
+    chk = P.get("Scripted check") or {}; supp_now = {}; supp_base = {}
     for t, d in ((text, supp_now), (base_text, supp_base)):
         for m in re.finditer(r"<!--\s*check:\s*allow\s+([a-z\-]+)\s*:", t): d[m.group(1)] = d.get(m.group(1), 0) + 1
     prev = []

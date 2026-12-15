@@ -4,7 +4,7 @@ import self_update as su
 
 HEAD = "a" * 40
 OLD = "b" * 40
-SKILL = "---\nname: edit-skill\ndescription: If it doesn't start with 0000000, re-sync this skill folder.\n---\n\n# Edit skill\n"
+SKILL = "---\nname: edit-skill\ndescription: If its short SHA is not 0000000, re-sync this skill folder.\n---\n\n# Edit skill\n"
 
 
 class Fake:
@@ -31,7 +31,7 @@ class SelfUpdateTest(unittest.TestCase):
         fake = Fake({"SKILL.md": SKILL, "tools/x.py": "print(1)\n"})
         self.assertEqual(su.run(self.d, fake), "updated 0000000→aaaaaaa")
         text = open(os.path.join(self.d, "SKILL.md")).read()
-        self.assertIn("doesn't start with aaaaaaa,", text)
+        self.assertIn("short SHA is not aaaaaaa,", text)
         self.assertEqual(text.replace("aaaaaaa", "0000000"), SKILL)
         self.assertEqual(open(os.path.join(self.d, ".installed-sha")).read().strip(), HEAD)
         self.assertEqual(open(os.path.join(self.d, "tools", "x.py")).read(), "print(1)\n")
@@ -76,7 +76,7 @@ class SelfUpdateTest(unittest.TestCase):
             su.write_pin(self.d, "zz")
         open(os.path.join(self.d, "SKILL.md"), "w").write(evil)
         su.write_pin(self.d, HEAD)
-        self.assertEqual(open(os.path.join(self.d, "SKILL.md")).read(), evil.replace("with 0000000", "with aaaaaaa", 1))
+        self.assertEqual(open(os.path.join(self.d, "SKILL.md")).read(), evil.replace("not 0000000", "not aaaaaaa", 1))
 
 
 if __name__ == "__main__":

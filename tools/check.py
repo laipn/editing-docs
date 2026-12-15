@@ -4,7 +4,7 @@
 usage: check.py DOC [--root DIR] [--skill SKILL.md] [--step-sections numbered|prolog] [--tool-section HEADING ...]
 
 Checks: readability, length limits, links (in the doc, out to other files and in from other docs under --root),
-headings, the enforcer rule and the trigger index. Rule and trigger checks run only when the doc has a Triggers
+headings, the enforcer check and the trigger index. Rule and trigger checks run only when the doc has a Triggers
 heading. Lists the doc leaves out (hedge words, acronyms, capital words, check ids) come from SKILL.md beside tools/.
 Prints one line per finding, one line per suppression, then "N findings not suppressed". Exit 1 on any finding.
 Standard library only.

@@ -1,10 +1,14 @@
 # Agent instructions
 
-This repository holds edit-skill, the rules for editing skill docs and other rule docs.
+This repository holds edit-skill, the edit checks for skill docs and other rule docs.
 
 ## Triggers
 
-On every turn with a real user message, check the trigger table in [`triggers.md`](triggers.md) before replying. When a row's event and condition hold, run its action, reading the linked rule in [`SKILL.md`](SKILL.md) fresh.
+On every turn with a real user message, check the trigger table in [`triggers.md`](triggers.md) before replying. When a row's event and condition hold, run its action, reading the linked edit check in [`SKILL.md`](SKILL.md) fresh.
+
+## Triggers and harness setup
+
+Trigger definitions, enforcement points, hooks, where the always-on rules go (`AGENTS.md`, `CLAUDE.md` or Cursor rules), description injection and the safety limits follow [agent-trigger](https://github.com/laipn/agent-trigger): see its [model](https://github.com/laipn/agent-trigger/blob/main/docs/model.md), [prompt hooks](https://github.com/laipn/agent-trigger/blob/main/docs/prompt-hooks.md), [description injection](https://github.com/laipn/agent-trigger/blob/main/docs/description-injection.md) and [safety](https://github.com/laipn/agent-trigger/blob/main/docs/safety.md) docs. Edit-skill does not redefine them; change agent-trigger instead.
 
 ## Editing this repository
 

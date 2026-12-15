@@ -19,10 +19,10 @@ jobs:
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
       - name: Doc checks
         run: |
-          for doc in SKILL.md README.md AGENTS.md triggers.md; do
+          for doc in SKILL.md README.md AGENTS.md CLAUDE.md triggers.md; do
             python3 tools/check.py "$doc" --root .
           done
       - name: Trigger table
         run: python3 tools/check_triggers.py --table triggers.md --skills . --root .
       - name: Pinned SHA placeholder
-        run: grep -q "doesn't start with 0000000," SKILL.md
+        run: grep -q "short SHA is not 0000000," SKILL.md

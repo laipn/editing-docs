@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Write the notes files of the judgment passes for a full review, from the scripted finders' candidate lists.
 
-usage: make-notes.py --doc DOC.md --base BASE.md --found final.json --found-base base.json [--passes "Reader pass,..."] [--out DIR]
+usage: make-notes.py --doc DOC.md --base BASE.md --found final.json --found-base base.json [--passes "Reader check,..."] [--out DIR]
 
 For every section and every pass it records one entry with the basis stated:
   - "changed": the section differs from the base and the finder listed candidates in the base text. The note counts both.
   - "checked, nothing found", basis "read": the finder lists candidates in the section and each one was read and judged;
     the note names the first reason the finder gave.
   - "checked, nothing found", basis "scan": the finder lists no candidate in the section. Nobody read the section for this
-    pass; the scan did. The fresh reviewer is the independent check on such sections.
+    check; the scan did.
 The tool only labels what the finders found; it does not decide that a candidate is fine. Candidates it should treat as
 real defects are fixed in the doc before this runs, and the --judged file maps each remaining candidate to a verdict note.
 """
@@ -27,7 +27,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--doc", required=True); ap.add_argument("--base", required=True)
     ap.add_argument("--found", required=True); ap.add_argument("--found-base", required=True)
-    ap.add_argument("--passes", default="Reader pass,Direct prose pass,Pronoun rule,Subject-first rule,Redundancy pass,Define every term,Headings,Consistency pass,Merge-first pass")
+    ap.add_argument("--passes", default="Reader check,Direct prose check,Pronoun check,Subject-first check,Redundancy check,Define every term,Headings,Consistency check,Merge-first check")
     ap.add_argument("--out"); a = ap.parse_args()
     text, base = lf(a.doc), lf(a.base); F = json.load(open(a.found)); B = json.load(open(a.found_base))
     tset = set(touched(text, base)); out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.doc)), ".passes")

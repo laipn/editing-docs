@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the notes file of a judgment pass into .passes/.
 
-usage: pass-notes.py --doc DOC.md --pass "Reader pass" --scope touched|whole --entries entries.json [--base BASE.md] [--out DIR]
+usage: pass-notes.py --doc DOC.md --pass "Reader check" --scope touched|whole --entries entries.json [--base BASE.md] [--out DIR]
 
 entries.json maps a section key to {"result": "changed" | "checked, nothing found", "note": "one line"}, and may add
 "basis": "read" or "scan" (how the section was covered). The tool refuses to write when a section in scope has no

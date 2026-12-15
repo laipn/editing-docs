@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Planted-defect test for a full review.
+"""Planted-defect check for a full review.
 
   seed-defects.py plant --doc DOC.md --work DIR [--seed N]
       copies the doc to DIR/scratch.md, plants 2 or 3 known defects for each pass, picked at random from the pass's
       catalog (the doc's defect catalog recipe), and writes the answer key to DIR/.key/answers.json.
   seed-defects.py grade --doc DOC.md --work DIR --findings findings.json [--out .passes/defect-test.json]
       compares what each pass found on the scratch copy with the key. A miss fails the review, except for the soft
-      passes, which are reported only. Misses are written to DIR/missed-checks.md for the missed check rule.
+      passes, which are reported only. Misses are written to DIR/missed-checks.md for the missed check.
 
 The scratch copy never goes back into the real doc, and the passes never read the key.
 """
@@ -19,20 +19,21 @@ _s = importlib.util.spec_from_file_location("pass_assist", os.path.join(os.path.
 PA = importlib.util.module_from_spec(_s); _s.loader.exec_module(PA)
 
 CATALOG = {  # pass -> defect types
- "Check pass": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "missing-trigger", "unknown-trigger", "index-drift"],
- "Similarity pass": ["reworded-duplicate"],
- "Consistency pass": ["conflicting-number"],
- "Reader pass": ["missing-input"],
- "Pronoun rule": ["bare-pronoun"],
- "Subject-first rule": ["nested-parentheses"],
- "Direct prose pass": ["hedge-word", "filler-opener"],
+ "Scripted check": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "missing-trigger", "unknown-trigger", "index-drift"],
+ "Similarity check": ["reworded-duplicate"],
+ "Consistency check": ["conflicting-number"],
+ "Reader check": ["missing-input"],
+ "Pronoun check": ["bare-pronoun"],
+ "Subject-first check": ["nested-parentheses"],
+ "Direct prose check": ["hedge-word", "filler-opener"],
  # merged passes (edit-skill, 2026-12-15)
- "Redundancy pass": ["reworded-duplicate", "restating-sentence", "filler-opener"],
- "Headings": ["duplicate-heading", "near-duplicate-heading", "renamed-heading"],
+ "Redundancy check": ["reworded-duplicate", "restating-sentence", "filler-opener"],
+ "Headings check": ["duplicate-heading", "near-duplicate-heading", "renamed-heading"],
  "Define every term": ["undefined-term", "undefined-label"],
- "Merge-first pass": ["reworded-duplicate"],
+ "Merge-first check": ["reworded-duplicate"],
+ "Anchor renames check": ["alias-anchor"],
 }
-MERGED = {"Single-home pass": "Redundancy pass", "Sentence necessity pass": "Redundancy pass", "Heading fit pass": "Headings", "Heading collision pass": "Headings", "Glossary pass": "Define every term"}
+MERGED = {"Single-home pass": "Redundancy check", "Sentence necessity pass": "Redundancy check", "Heading fit pass": "Headings check", "Heading collision pass": "Headings check", "Glossary pass": "Define every term"}
 SY = ['quill','vex','zorb','mar','pel','drun','kyl','fen','tov','bral']
 SOFT = []
 SYN = {"always": "in every case", "never": "at no time", "make": "build", "makes": "builds", "keep": "retain", "keeps": "retains", "only": "solely", "each": "every", "when": "once", "until": "up to the point that", "stretch": "span", "add": "append", "write": "record", "use": "apply", "before": "ahead of", "after": "following", "whole": "entire", "start": "beginning", "end": "finish", "show": "display", "pick": "choose", "picks": "chooses", "drop": "discard", "so": "which means", "with": "using", "because": "since", "need": "require", "needs": "requires"}
@@ -71,7 +72,7 @@ def plant(a):
         return rng.choice(ss) if ss else None
     wordsA = "the clip".split()
     for name, types in CATALOG.items():
-        plan = list(types) if (a.check_all and name == "Check pass") else [rng.choice(types) for _ in range(rng.choice([2, 3]))]
+        plan = list(types) if (a.check_all and name == "Scripted check") else [rng.choice(types) for _ in range(rng.choice([2, 3]))]
         for ty in plan:
             n, t, ind = site(need_digit=(ty == "conflicting-number"))
             pre = " " * ind + "- "; txt = None; extra = {}
@@ -80,6 +81,11 @@ def plant(a):
                 x = rng.choice(st)
                 edits[x + 1] = L[x] + " Each of the steps in this section runs in the order that the editor has chosen for it and in the way that the build has been set up to run it, and it keeps going through every file that the earlier steps have written and every file that the later steps are still going to read, so that nothing is lost between one step and the step that follows it in the build."
                 used.add(x + 1); plants.append({"pass": name, "type": ty, "orig_line": x + 1, "span": 1}); continue
+            elif ty == "alias-anchor":
+                tgt = [i for i, l in enumerate(L) if re.match(r'^- <a id="[^"]+"></a>\*\*', l) and (i + 1) not in used]
+                if not tgt: continue
+                i = rng.choice(tgt); l2 = re.sub(r'^(- <a id="([^"]+)"></a>)', lambda m: m.group(1) + '<a id="%s-old"></a>' % m.group(2), L[i], count=1)
+                edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
             elif ty == "may-word": txt = "The editor may run this step again whenever the result looks wrong."
             elif ty == "hedge-word": txt = "This part is basically a bit loose and roughly right most of the time."
             elif ty == "filler-opener": txt = "It is important to keep in mind that this part of the doc matters for the whole build."
@@ -104,7 +110,7 @@ def plant(a):
                 i = rng.choice(tgt); l = L[i]
                 if ty == "missing-enforcer": l2 = re.sub(r" Enforced by: .*$", "", l)
                 elif ty == "unknown-enforcer": l2 = re.sub(r"(Enforced by: check\.py )[a-z\-]+", r"\1no-such-check", l)
-                else: l2 = re.sub(r"Enforced by: .*$", "Enforced by: judgment (Reader pass).", l)
+                else: l2 = re.sub(r"Enforced by: .*$", "Enforced by: judgment (Reader check).", l)
                 if l2 == l: continue
                 edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
             elif ty == "reworded-duplicate":
@@ -166,7 +172,7 @@ def grade(a):
         name = p["pass"]; d = per.setdefault(name, {"planted": 0, "caught": 0, "soft": name in SOFT, "misses": []})
         d["planted"] += 1; fl = F.get(name); pt = per_type.setdefault(p["type"], {"pass": name, "planted": 0, "caught": 0}); pt["planted"] += 1
         lines = set(f["line"] for f in (fl or []))
-        hit = any(p["line"] <= x < p["line"] + p["span"] for x in lines) or (p.get("partner_line") in lines and name in ("Similarity pass", "Single-home pass") and False)
+        hit = any(p["line"] <= x < p["line"] + p["span"] for x in lines) or (p.get("partner_line") in lines and name in ("Similarity check", "Single-home pass") and False)
         if hit: d["caught"] += 1; pt["caught"] += 1
         else:
             m = {"pass": name, "type": p["type"], "line": p["line"], "text": p.get("text", ""), "soft": name in SOFT}
@@ -178,7 +184,7 @@ def grade(a):
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.doc)), ".passes", "defect-test.json")
     os.makedirs(os.path.dirname(out), exist_ok=True); json.dump(res, open(out, "w"), indent=1)
     with open(os.path.join(a.work, "missed-checks.md"), "w", encoding="utf-8") as f:
-        for m in misses: f.write("- %s missed a planted %s at scratch line %d (%s). Root cause: to record under the missed check rule.\n" % (m["pass"], m["type"], m["line"], "soft" if m["soft"] else "hard"))
+        for m in misses: f.write("- %s missed a planted %s at scratch line %d (%s). Root cause: to record under the missed check.\n" % (m["pass"], m["type"], m["line"], "soft" if m["soft"] else "hard"))
     for n, d in per.items(): print("%-26s planted %d caught %d%s" % (n, d["planted"], d["caught"], " (soft)" if d["soft"] else ""))
     print("OK" if res["ok"] else "FAILED: %d hard misses" % len(hard)); return 0 if res["ok"] else 1
 

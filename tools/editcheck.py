@@ -284,7 +284,7 @@ def readability_warnings(lines, defaults=None, names=None, tool_sections=()):
     first = {}
     for i, l, rec in P + [(i, l, False) for i, l in enumerate(lines) if _re.match(r'#{1,6} ', l) and i not in pset]:
         t = _c8_clean(l)
-        for m in _re.finditer(r'(?<![\w-])([A-Z][A-Z0-9]+)(s?)(?![\w-])', t):
+        for m in _re.finditer(r'(?<![\w-])([A-Z][A-Z0-9]+)(s?)(?![\w-]|\.[a-z])', t):  # a file name such as AGENTS.md is not an acronym
             a = m.group(1)
             if not _re.search(r'[A-Z]{2}', a) or a == 'CODE' or a in caps or _re.fullmatch(r'N+', a):
                 continue
@@ -421,11 +421,11 @@ def pr11_checks(L, check_ids=None, doc_path=None, rules_start='#### Readability'
         k=norm(t)
         if k in seenh and lv>=3: out.append('finding: heading collision: line %d: %s repeats line %d' % (ln,t[:50],seenh[k]))
         else: seenh.setdefault(k,ln)
-    # enforcer rule
+    # enforcer check
     text='\n'.join(L)
     pn=re.search(r'recipe-push-gate"></a>.*?(?=\n- <a id=|\n</details>)',text,re.S); passes=set()
     if pn:
-        for key in ('Scripted passes','Judgment passes'):
+        for key in ('Scripted checks','Judgment checks','Scripted passes','Judgment passes'):
             m=re.search(key+r': (.*)',pn.group(0))
             if m: passes|={x.strip().rstrip('.') for x in m.group(1).split(',')}
     a=next((i for i,l in enumerate(L) if l.startswith(rules_start)),None); b=next((i for i,l in enumerate(L) if l.startswith(rules_end)),None)

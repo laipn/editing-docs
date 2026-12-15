@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the whole planted-defect test for one doc: plant, run each pass's finder on the scratch copy, grade.
+"""Run the whole planted-defect check for one doc: plant, run each pass's finder on the scratch copy, grade.
 
 usage: run-defect-test.py --doc DOC.md --check check.py --work DIR [--seed N] [--out .passes/defect-test.json] [--check-all]
 It writes DIR/scratch.md, the hidden answer key in DIR/.key, DIR/findings.json and the proof file. The similarity run on the
@@ -21,7 +21,7 @@ def main():
     for f in os.listdir(tools):
         if f.endswith(".py"): open(os.path.join(a.work, "tools", f), "wb").write(open(os.path.join(tools, f), "rb").read())
     sim = os.path.join(a.work, "sim.json"); sm = os.path.join(a.work, "sim.md")
-    r = run(os.path.join(tools, "sentence-similarity.py"), scratch, "--json", sim, "--md", sm); print("similarity exit", r.returncode)
+    r = run(os.path.join(H, "sentence-similarity.py"), scratch, "--json", sim, "--md", sm); print("similarity exit", r.returncode)
     r = run(os.path.join(H, "pass-assist.py"), "--doc", scratch, "--out", os.path.join(a.work, "findings.json"), "--check", a.check, "--sim", sim)
     print(r.stdout.strip()[-600:], r.stderr.strip()[-600:])
     r = run(os.path.join(H, "seed-defects.py"), "grade", "--doc", a.doc, "--work", a.work, "--findings", os.path.join(a.work, "findings.json"), "--out", out)

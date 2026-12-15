@@ -9,6 +9,16 @@ has a real cost: a high suppression or false-positive share, fix verdicts mostly
 """
 import argparse, collections, json, re, sys
 
+# Older review-log lines name the checks by their earlier names; count them under the current name.
+LEGACY = {"Check pass": "Scripted check", "Similarity pass": "Similarity check", "Reader pass": "Reader check", "Direct prose pass": "Direct prose check",
+          "Pronoun rule": "Pronoun check", "Subject-first rule": "Subject-first check", "Redundancy pass": "Redundancy check", "Single-home pass": "Redundancy check",
+          "Sentence necessity pass": "Redundancy check", "Consistency pass": "Consistency check", "Headings": "Headings check", "Heading fit pass": "Headings check",
+          "Heading collision pass": "Headings check", "Glossary pass": "Define every term", "Merge-first pass": "Merge-first check", "Missed check rule": "Missed check",
+          "Planted-defect test": "Planted-defect check", "Enforcer rule": "Enforcer check"}
+def legacy(cid):
+    pre, _, name = cid.rpartition("judgment: ") if cid.startswith("judgment: ") else ("", "", cid)
+    return pre + ("judgment: " if cid.startswith("judgment: ") else "") + LEGACY.get(name, name)
+
 def num(doc, key, default):
     m = re.search(key + r": (\d+(?:\.\d+)?)", doc); return float(m.group(1)) if m else default
 
@@ -22,7 +32,7 @@ def main():
     keep = set(reviews); per = collections.defaultdict(lambda: collections.Counter())
     for r in rows:
         if r.get("kind") == "removal": continue   # a removed rule is only recorded, it has no counts
-        c = per[r["check"]]
+        c = per[legacy(r["check"])]
         if r.get("kind") == "backfill": c["catches"] += r.get("clear_catches", 0); c["backfill_possible"] += r.get("possible_catches", 0); continue
         if (r["date"], r["doc_sha256"]) not in keep: continue
         c["reviews"] += 1; c["findings"] += r.get("findings", 0); c["fixed"] += r.get("fixed", 0); c["suppressed"] += r.get("suppressed", 0)

@@ -55,7 +55,7 @@ def main():
         done = [int(m.group(1)) for l in so.splitlines() for m in [re.match(r"^(\d+) findings not suppressed$", l)] if m]
         fnd = [l for l in so.splitlines() if l.startswith("finding:")]
         supp = collections.Counter(re.match(r"suppressed: (\S+) in", l).group(1) for l in so.splitlines() if l.startswith("suppressed: ") and re.match(r"suppressed: (\S+) in", l))
-        p = {"pass": "Check pass", "doc_sha256": dsha, **tool_info(a.check), "exit_code": rc,
+        p = {"pass": "Scripted check", "doc_sha256": dsha, **tool_info(a.check), "exit_code": rc,
              "findings": len(fnd), "findings_line": done[-1] if done else None,
              "diagram_findings": len([w for w in fnd if w.startswith("finding: diagram")]),
              "suppressions": dict(supp), "ran_at": now()}
@@ -71,13 +71,13 @@ def main():
             _, so2, _ = run([sys.executable, a.check, tmp])
             bc, hs = by_check(so2, pre.split("\n"))
             p["pre_fix_by_check"] = bc; p["pre_fix_line_hashes"] = hs
-        json.dump(p, open(os.path.join(out, "check-pass.json"), "w"), indent=1)
+        json.dump(p, open(os.path.join(out, "scripted-check.json"), "w"), indent=1)
         results["check"] = p
     if a.similarity and a.only in (None, "similarity"):
         tmp = tempfile.mkdtemp()
         jp, mp = os.path.join(tmp, "sim.json"), os.path.join(tmp, "sim.md")
         rc, so, se = run([sys.executable, a.similarity, a.doc, "--json", jp, "--md", mp])
-        p = {"pass": "Similarity pass", "doc_sha256": dsha, **tool_info(a.similarity), "exit_code": rc, "ran_at": now()}
+        p = {"pass": "Similarity check", "doc_sha256": dsha, **tool_info(a.similarity), "exit_code": rc, "ran_at": now()}
         if rc == 0 and os.path.exists(jp):
             d = json.load(open(jp, encoding="utf-8")); st = d.get("stats", {})
             p.update({"clusters": len(d.get("clusters", [])), "pairs": len(d.get("pairs", [])),
@@ -85,7 +85,7 @@ def main():
                       "meaning_score": bool(st.get("semantic")) and "semantic" in str(st.get("combined_score"))})
             shutil.move(jp, os.path.join(out, "similarity.json")); shutil.move(mp, os.path.join(out, "similarity.md"))
         else: p.update({"failed": True, "meaning_score": False, "clusters": None})
-        json.dump(p, open(os.path.join(out, "similarity-pass.json"), "w"), indent=1)
+        json.dump(p, open(os.path.join(out, "similarity-check.json"), "w"), indent=1)
         results["similarity"] = p
     for k, v in results.items(): print(k, json.dumps({x: v[x] for x in v if x not in ("tool_sha256", "pre_fix_line_hashes")}))
     return 0

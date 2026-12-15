@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scripted finders behind the judgment passes. They list candidates with line numbers and never edit the doc.
 
-usage: pass-assist.py --doc DOC.md --out findings.json [--passes "Reader pass,..."] [--check check.py]
+usage: pass-assist.py --doc DOC.md --out findings.json [--passes "Reader check,..."] [--check check.py]
                       [--sim sim.json]
 
 The output maps each pass name to a list of {"line": n, "why": text}.
@@ -105,6 +105,15 @@ def f_consistency(pl):
                 seen.add((i, j)); res += [{"line": n, "why": "numbers differ from line %d" % n2}, {"line": n2, "why": "numbers differ from line %d" % n}]
     return res
 
+def f_alias(text):
+    """Old-name alias anchors: an item with two or more anchors, or two anchor lines in a row."""
+    L = text.split("\n"); res = []
+    for i, l in enumerate(L):
+        if re.search(r'</a><a id="', l): res.append({"line": i + 1, "why": "two or more anchors on one item"})
+        elif re.fullmatch(r'<a id="[^"]+"></a>', l.strip()) and i + 1 < len(L) and re.fullmatch(r'<a id="[^"]+"></a>', L[i + 1].strip()):
+            res.append({"line": i + 2, "why": "two anchor lines in a row"})
+    return res
+
 def f_reader(text):
     L = text.split("\n"); cnt = collections.Counter(); first = {}; fence = False
     for i, l in enumerate(L):
@@ -163,25 +172,26 @@ def f_direct(text, pl):
 def run(a, only=None):
     text = lf(a.doc); secs = sections(text); pl = prose_lines(text)
     P = {
-     "Check pass": lambda: f_check(text, a, "check"),
+     "Scripted check": lambda: f_check(text, a, "check"),
      "Glossary pass": lambda: f_check(text, a, "glossary"),
-     "Similarity pass": lambda: f_sim(text, a, False),
+     "Similarity check": lambda: f_sim(text, a, False),
      "Single-home pass": lambda: f_sim(text, a, True),
      "Sentence necessity pass": lambda: f_necessity(pl, secs),
-     "Consistency pass": lambda: f_consistency(pl),
-     "Reader pass": lambda: f_reader(text),
+     "Consistency check": lambda: f_consistency(pl),
+     "Reader check": lambda: f_reader(text),
      "Heading collision pass": lambda: f_heading_collision(text, secs),
      "Heading fit pass": lambda: f_heading_fit(secs),
-     "Pronoun rule": lambda: f_pronoun(pl),
-     "Subject-first rule": lambda: f_subject_first(pl),
-     "Direct prose pass": lambda: f_direct(text, pl),
+     "Pronoun check": lambda: f_pronoun(pl),
+     "Subject-first check": lambda: f_subject_first(pl),
+     "Direct prose check": lambda: f_direct(text, pl),
      # merged passes (edit-skill, 2026-12-15): the finders of the passes each one replaced
-     "Redundancy pass": lambda: (f_sim(text, a, True) or []) + (f_necessity(pl, secs) or []) if f_sim(text, a, True) is not None else None,
-     "Headings": lambda: (f_heading_collision(text, secs) or []) + (f_heading_fit(secs) or []),
+     "Redundancy check": lambda: (f_sim(text, a, True) or []) + (f_necessity(pl, secs) or []) if f_sim(text, a, True) is not None else None,
+     "Headings check": lambda: (f_heading_collision(text, secs) or []) + (f_heading_fit(secs) or []),
      "Define every term": lambda: f_check(text, a, "glossary"),
-     "Merge-first pass": lambda: f_sim(text, a, True),
+     "Merge-first check": lambda: f_sim(text, a, True),
+     "Anchor renames check": lambda: f_alias(text),
     }
-    ALIASES = {"Single-home pass": "Redundancy pass", "Sentence necessity pass": "Redundancy pass", "Heading fit pass": "Headings", "Heading collision pass": "Headings", "Glossary pass": "Define every term"}
+    ALIASES = {"Single-home pass": "Redundancy check", "Sentence necessity pass": "Redundancy check", "Heading fit pass": "Headings check", "Heading collision pass": "Headings check", "Glossary pass": "Define every term"}
     out = {}
     for name in (only or list(P)):
         r = P[name](); out[name] = r
