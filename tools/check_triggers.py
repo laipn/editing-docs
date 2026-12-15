@@ -34,6 +34,8 @@ import argparse
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from passlib import fence_mask
 
 ENFORCEMENT_POINTS = {
     "prompt only": "prompt only",
@@ -104,14 +106,13 @@ def parse_markdown_tables(text):
     lines = text.splitlines()
     tables = []
     i = 0
-    in_fence = False
+    fence_flags = fence_mask(lines)
     while i < len(lines):
         s = lines[i].strip()
-        if s.startswith("```") or s.startswith("~~~"):
-            in_fence = not in_fence
+        if fence_flags[i]:
             i += 1
             continue
-        if not in_fence and "|" in s and i + 1 < len(lines) and is_separator(lines[i + 1]):
+        if "|" in s and i + 1 < len(lines) and is_separator(lines[i + 1]):
             headers = [strip_md(h).lower() for h in split_row(s)]
             rows = []
             j = i + 2
@@ -310,14 +311,10 @@ def file_anchors(path):
     anchors = set()
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
-    in_fence = False
+    lines = text.splitlines(); fence_flags = fence_mask(lines)
     counts = {}
-    for line in text.splitlines():
-        s = line.strip()
-        if s.startswith("```") or s.startswith("~~~"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
+    for li, line in enumerate(lines):
+        if fence_flags[li]:
             continue
         m = re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line)
         if m:

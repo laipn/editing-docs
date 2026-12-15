@@ -12,6 +12,7 @@ Standard library only.
 import argparse, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editcheck as ec
+from passlib import fence_mask
 
 TOOL_VERSION = "es1"
 
@@ -35,12 +36,9 @@ def link_findings(doc, lines, root):
     out = []
     own = set(ec._p11_anchors(lines)[1])
     base = os.path.dirname(os.path.abspath(doc))
-    fence = False
+    fm = fence_mask(lines)
     for n, l in enumerate(lines, 1):
-        if l.strip().startswith('\x60\x60\x60'):
-            fence = not fence
-            continue
-        if fence:
+        if fm[n - 1]:
             continue
         for m in LINK.finditer(re.sub(r'\x60[^\x60]*\x60', '', l)):
             tgt = m.group(1)

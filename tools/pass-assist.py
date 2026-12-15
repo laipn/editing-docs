@@ -8,7 +8,7 @@ The output maps each pass name to a list of {"line": n, "why": text}.
 """
 import argparse, collections, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from passlib import lf, sections, section_of_line
+from passlib import lf, sections, section_of_line, fence_mask
 
 STOP = set("a an the of to in on at for and or but is are was were be been it this that these those with as by from into than then so not no do does did can will should must only each every any all its their his her there when where which who what how if when after before about over under also more most such one two".split())
 FILLER = re.compile(r"\b(it is important to|it is worth|please note|keep in mind that|needless to say|as mentioned|in other words|put differently|it should be noted)\b", re.I)
@@ -16,11 +16,11 @@ PRON = re.compile(r"\b(it|this|that|they|them|those)\b", re.I)
 
 def prose_lines(text):
     """(line number, text, indent) of prose bullets and paragraphs outside code, tables, diagrams, changelogs."""
-    out = []; fence = False; det = 0; skip = 0
-    for i, l in enumerate(text.split("\n")):
+    out = []; det = 0; skip = 0
+    L0 = text.split("\n"); fm = fence_mask(L0)
+    for i, l in enumerate(L0):
         s = l.strip()
-        if s.startswith(chr(96) * 3): fence = not fence; continue
-        if fence: continue
+        if fm[i]: continue
         if s.startswith("<details"):
             det += 1; skip += 1 if re.search(r"Changelog|Diagram", l) else 0
             if "<summary>" not in l: pass
@@ -158,10 +158,9 @@ def f_alias(text):
     return res
 
 def f_reader(text):
-    L = text.split("\n"); cnt = collections.Counter(); first = {}; fence = False
+    L = text.split("\n"); cnt = collections.Counter(); first = {}; fm = fence_mask(L)
     for i, l in enumerate(L):
-        if l.strip().startswith(chr(96) * 3): fence = not fence; continue
-        if fence: continue
+        if fm[i]: continue
         for m in re.finditer(chr(96) + r"([A-Z][a-z]+(?:[A-Z][a-z]+)+)" + chr(96), l):
             cnt[m.group(1)] += 1; first.setdefault(m.group(1), i + 1)
     return [{"line": first[w], "why": "input %s is named once and nowhere else" % w} for w, c in cnt.items() if c == 1]

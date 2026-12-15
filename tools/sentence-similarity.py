@@ -38,6 +38,10 @@ Usage (from the folder of the doc, with the semantic dependencies):
 Install the dependencies with: pip install sentence-transformers scikit-learn numpy
 """
 import argparse
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from passlib import fence_mask
 import hashlib
 import json
 import os
@@ -140,7 +144,7 @@ def parse_doc(path, label):
     pending_anchors = []
     heading_stack = []
     sections = []  # dicts: heading, slug, anchors, level, line
-    in_fence = False
+    fence_flags = fence_mask(lines)
     det_stack = []  # <details> summaries, so Diagram and Changelog blocks can be skipped
     in_front = bool(lines and lines[0].strip() == "---")
     skip_toc_level = None
@@ -162,10 +166,7 @@ def parse_doc(path, label):
                 prev_line = line
                 continue
             line = fm.group(2)
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
+        if fence_flags[n - 1]:
             continue
         st_ = line.strip()
         if st_.startswith("<details"):

@@ -1,4 +1,6 @@
-import re,sys
+import re,sys,os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from passlib import fence_mask
 from pathlib import Path
 def doc_label(p: Path) -> str:
     s=str(p)
@@ -42,15 +44,13 @@ def iter_units(text: str):
     lines = text.splitlines()
     n = len(lines)
     i = 0
-    incode = False
+    fm = fence_mask(lines)
     if lines and lines[0].strip() == '---':
         i = 1
         while i < n and lines[i].strip() != '---':
             i += 1
         if i < n:
             i += 1
-    def is_fence(s):
-        return s.startswith('```')
     def is_heading(s):
         return bool(re.match(r'#{1,6} ', s))
     def is_table(s):
@@ -59,11 +59,10 @@ def iter_units(text: str):
         return re.match(r'^(\s*)([-*]|\d+\.)\s+', s)
     while i < n:
         l = lines[i]
-        if is_fence(l):
-            incode = not incode
+        if fm[i]:
             i += 1
             continue
-        if incode or is_heading(l) or is_table(l) or not l.strip():
+        if is_heading(l) or is_table(l) or not l.strip():
             i += 1
             continue
         m = list_m(l)
@@ -74,11 +73,11 @@ def iter_units(text: str):
             i += 1
             while i < n:
                 s = lines[i]
-                if is_fence(s) or is_heading(s) or is_table(s):
+                if fm[i] or is_heading(s) or is_table(s):
                     break
                 if not s.strip():
                     j = i + 1
-                    while j < n and not lines[j].strip() and not is_fence(lines[j]):
+                    while j < n and not lines[j].strip() and not fm[j]:
                         j += 1
                     if j < n and lines[j].strip() and (list_m(lines[j]) or lines[j].startswith(' ' * (indent + 1))):
                         raw.append(s)
@@ -102,7 +101,7 @@ def iter_units(text: str):
         i += 1
         while i < n:
             s = lines[i]
-            if is_fence(s) or is_heading(s) or is_table(s) or not s.strip() or list_m(s):
+            if fm[i] or is_heading(s) or is_table(s) or not s.strip() or list_m(s):
                 break
             raw.append(s)
             i += 1
@@ -119,9 +118,7 @@ def is_unlabeled_paragraph(raw):
 def iter_section_units(lines, start, end):
     n = end
     i = start
-    incode = False
-    def is_fence(s):
-        return s.startswith('```')
+    fm = fence_mask(lines)
     def is_heading(s):
         return bool(re.match(r'#{1,6} ', s))
     def is_table(s):
@@ -131,11 +128,10 @@ def iter_section_units(lines, start, end):
     units=[]
     while i < n:
         l = lines[i]
-        if is_fence(l):
-            incode = not incode
+        if fm[i]:
             i += 1
             continue
-        if incode or is_heading(l) or is_table(l) or not l.strip() or only_anchor(l):
+        if is_heading(l) or is_table(l) or not l.strip() or only_anchor(l):
             i += 1
             continue
         m = list_m(l)
@@ -146,11 +142,11 @@ def iter_section_units(lines, start, end):
             i += 1
             while i < n:
                 s = lines[i]
-                if is_fence(s) or is_heading(s) or is_table(s):
+                if fm[i] or is_heading(s) or is_table(s):
                     break
                 if not s.strip():
                     j = i + 1
-                    while j < n and not lines[j].strip() and not is_fence(lines[j]):
+                    while j < n and not lines[j].strip() and not fm[j]:
                         j += 1
                     if j < n and lines[j].strip() and (list_m(lines[j]) or lines[j].startswith(' ' * (indent + 1))):
                         raw.append(s)
@@ -172,7 +168,7 @@ def iter_section_units(lines, start, end):
         i += 1
         while i < n:
             s = lines[i]
-            if is_fence(s) or is_heading(s) or is_table(s) or not s.strip() or list_m(s) or only_anchor(s):
+            if fm[i] or is_heading(s) or is_table(s) or not s.strip() or list_m(s) or only_anchor(s):
                 break
             raw.append(s)
             i += 1
@@ -183,11 +179,10 @@ info={}
 for k,p in docs.items():
     txt=p.read_text(); lines=txt.splitlines()
     ids=re.findall(r'<a id="([^"]+)"',txt)
-    heads=[]; head_levels=[]; incode=False
-    for l in lines:
-        if l.startswith('```'): incode=not incode
+    heads=[]; head_levels=[]; fm=fence_mask(lines)
+    for li, l in enumerate(lines):
         m=re.match(r'(#{1,6}) ',l)
-        if not incode and m:
+        if not fm[li] and m:
             heads.append(re.sub(r'^#+ ','',l))
             head_levels.append(len(m.group(1)))
     info[k]=dict(txt=txt,lines=lines,ids=set(ids),dup=[i for i in set(ids) if ids.count(i)>1],heads=heads,head_levels=head_levels,hs=set(slug(h) for h in heads))
@@ -206,13 +201,10 @@ def principle_number_findings(lines):
     un = r'(?:secs?|seconds?|ms|minutes?|hours?|dB|bars?|beats?|passes|strokes|times|percent|bpm)'
     pat = _re.compile(r'\d|%|\bhalf or more\b|\btwice\b|\b' + nw + r'\b(?:\s+\w+){0,2}?\s+' + un + r'\b', _re.I)
     out = []
-    fence = False
+    fm = fence_mask(lines)
     for i in range(s + 1, e):
         l = lines[i]
-        if l.startswith('```'):
-            fence = not fence
-            continue
-        if fence:
+        if fm[i]:
             continue
         t = _re.sub(r'<a id="[^"]*"></a>', '', l)
         t = _re.sub(r'\]\([^)]*\)', ']', t)
@@ -227,11 +219,10 @@ def principle_number_findings(lines):
 bad=0
 for k,d in info.items():
     print(k,"ids",len(d['ids']),"dup ids",d['dup'],"headings",len(d['heads']))
-    incode=False
+    fm=fence_mask(d['lines'])
     resolved_docs={docs[name].resolve():name for name in docs}
     for n,l in enumerate(d['lines'],1):
-        if l.startswith('```'): incode=not incode
-        if incode: continue
+        if fm[n-1]: continue
         for m in re.finditer(r'\]\(([^)\s]*)\)',l):
             u=m.group(1)
             if u.startswith('http'): continue
@@ -274,12 +265,9 @@ for k,d in info.items():
             bad+=1
 
     heads=[]
-    incode=False
+    fm=fence_mask(d['lines'])
     for n,l in enumerate(d['lines'],1):
-        if l.startswith('```'):
-            incode=not incode
-            continue
-        if incode:
+        if fm[n-1]:
             continue
         m=re.match(r'^(#{1,6}) (.*)$', l)
         if m:

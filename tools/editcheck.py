@@ -5,6 +5,8 @@ Each function takes the doc's lines and returns findings, one string each, shape
 Standard library only.
 """
 import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from passlib import fence_mask
 
 STEPS_MAX_WORDS = 600
 STEP_MAX_WORDS = 200
@@ -17,14 +19,11 @@ def _step_kept_lines(body):
         return []
     out = []
     depth = 0
-    fence = False
+    fm = fence_mask(body[first:])
     pending = []
     for off, l in enumerate(body[first:]):
         st = l.strip()
-        if st.startswith('\x60\x60\x60'):
-            fence = not fence
-            continue
-        if fence:
+        if fm[off]:
             continue
         opens = len(_re.findall(r'<details[\s>]', st))
         closes = st.count('</details>')
@@ -117,15 +116,12 @@ C8_LIST_ANCHORS = tuple(C8_RECIPES.values())
 
 def _c8_prose(lines):
     import re as _re
-    fence = False
+    fm = fence_mask(lines)
     stack = []
     out = []
     for i, l in enumerate(lines):
         st = l.strip()
-        if st.startswith(C8_FENCE):
-            fence = not fence
-            continue
-        if fence:
+        if fm[i]:
             continue
         if st.startswith('<details'):
             stack.append(None)
@@ -320,12 +316,9 @@ def apply_suppressions(lines, warnings, names=None):
     allow = {}
     bad = []
     summary = []
-    fence = False
+    fm = fence_mask(lines)
     for i, l in enumerate(lines):
-        if l.strip().startswith('\x60\x60\x60'):
-            fence = not fence
-            continue
-        if fence:
+        if fm[i]:
             continue
         for m in _re.finditer(r'<!--\s*check:\s*allow\b(.*?)-->', _re.sub(r'\x60[^\x60]*\x60', '', l)):
             rest = m.group(1).strip()
@@ -355,11 +348,10 @@ def apply_suppressions(lines, warnings, names=None):
 
 
 def _p11_prose(L):
-    out=[]; fence=False; skip=0
+    out=[]; fm=fence_mask(L); skip=0
     for i,l in enumerate(L):
         st=l.strip()
-        if st.startswith('\x60\x60\x60'): fence=not fence; continue
-        if fence: continue
+        if fm[i]: continue
         if st.startswith('<details'): continue
         if st.startswith('<summary>'):
             if 'Changelog' in st or 'Diagram' in st: skip=1
@@ -372,10 +364,9 @@ def _p11_prose(L):
 def _p11_sents(t):
     return [x for x in re.split(r'(?<=[.!?])\s+(?=[A-Z"])',t) if x.strip()]
 def _p11_anchors(L):
-    heads=[]; ids={}; fence=False; seen={}
+    heads=[]; ids={}; fm=fence_mask(L); seen={}
     for i,l in enumerate(L):
-        if l.strip().startswith('\x60\x60\x60'): fence=not fence; continue
-        if fence: continue
+        if fm[i]: continue
         for m in re.finditer(r'\sid="([^"]+)"',l): ids.setdefault(m.group(1),i+1)
         m=re.match(r'^(#{1,6})\s+(.*?)\s*#*\s*$',l)
         if m:
@@ -520,13 +511,10 @@ def _rp_label(l):
 
 def recipe_placement_findings(L):
     N = len(L)
-    fence = False; openst = []; blocks = []; code = [False] * N
+    fm = fence_mask(L); openst = []; blocks = []; code = list(fm)
     for i, l in enumerate(L):
         st = l.strip()
-        if st.startswith('```'):
-            fence = not fence; code[i] = True; continue
-        code[i] = fence
-        if fence: continue
+        if fm[i]: continue
         c = _clean(st)
         if c.startswith('<details'): openst.append([i, None, len(l) - len(l.lstrip())])
         m = re.search(r'<summary>(.*?)</summary>', c)
@@ -703,7 +691,7 @@ LIST = re.compile(r'^\s*([-*+]|\d+[.)])\s')
 def prose_blocks(L):
     """Yield (kind, start_index0, [line indices]) for prose paragraphs, list items (with continuation lines), skipping code, tables, headings, html, and Recipe/Diagram/Changelog details."""
     out = []
-    fence = False; stack = []; pending = False
+    fm = fence_mask(L); stack = []; pending = False
     cur = None
     def close():
         nonlocal cur
@@ -711,10 +699,8 @@ def prose_blocks(L):
     i = 0
     while i < len(L):
         l = L[i]; st = l.strip()
-        if st.startswith(FENCE):
-            fence = not fence; close(); i += 1; continue
-        if fence:
-            i += 1; continue
+        if fm[i]:
+            close(); i += 1; continue
         if st.startswith('<details'):
             stack.append(None); pending = '<summary>' not in st
         if pending and not st.startswith('<details') and st:
