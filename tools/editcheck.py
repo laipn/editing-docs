@@ -306,7 +306,7 @@ GENERIC_IDS.update({'redundant-link': 'finding: redundant link', 'bare-this': 'f
                     'spelled-out-duration': 'finding: spelled-out duration', 'heading-collision': 'finding: heading collision',
                     'missing-enforcer': 'finding: missing enforcer', 'unknown-enforcer': 'finding: unknown enforcer', 'judgment-is-mechanical': 'finding: judgment is mechanical',
                     'bad-suppression': 'finding: bad suppression', 'missing-trigger': 'finding: missing trigger', 'unknown-trigger': 'finding: unknown trigger',
-                    'trigger-index-drift': 'finding: trigger index drift', 'bad-link': 'finding: bad link'})
+                    'trigger-index-drift': 'finding: trigger index drift', 'bad-link': 'finding: bad link', 'recipe-placement': 'finding: recipe placement'})
 
 def apply_suppressions(lines, warnings, names=None):
     names = GENERIC_IDS if names is None else names
@@ -495,4 +495,194 @@ def pr13_trigger_checks(L, triggers_heading='#### Triggers', rules_start='#### R
             if rs!=table[t]:
                 d1=sorted(rs-table[t]); d2=sorted(table[t]-rs)
                 out.append('finding: trigger index drift: line %d: trigger %s row differs from the Runs when lines (rules missing from the row: %s; rules in the row that do not name it: %s)' % (rowline[t],t,', '.join(d1) or 'none',', '.join(d2) or 'none'))
+    return out
+
+
+# recipe placement (Groups and membership, Lai 2026-12-15 04:44 PT)
+import re, sys
+RP_SETTING_ANCHORS = {'recipe-push-gate', 'recipe-review-log', 'recipe-full-review', 'recipe-warning-names', 'recipe-acronym-allow', 'recipe-capital-words'}
+
+def _clean(s):
+    return re.sub(r'`[^`]*`', '', s)
+
+def _rp_label(l):
+    t = re.sub(r'<[^>]+>', '', l).strip()
+    t = re.sub(r'^(?:[-*]|\d+\.)\s+', '', t).replace('**', '')
+    m = re.match(r'(.{1,50}?)(?::|\.|$)', t)
+    return (m.group(1) if m else t[:50]).strip()
+
+def recipe_placement_findings(L):
+    N = len(L)
+    fence = False; openst = []; blocks = []; code = [False] * N
+    for i, l in enumerate(L):
+        st = l.strip()
+        if st.startswith('```'):
+            fence = not fence; code[i] = True; continue
+        code[i] = fence
+        if fence: continue
+        c = _clean(st)
+        if c.startswith('<details'): openst.append([i, None, len(l) - len(l.lstrip())])
+        m = re.search(r'<summary>(.*?)</summary>', c)
+        if m and openst and openst[-1][1] is None: openst[-1][1] = m.group(1).strip()
+        for _ in range(c.count('</details>')):
+            if openst:
+                s = openst.pop(); blocks.append((s[0], i, s[1], s[2]))
+    heads = [i for i in range(N) if not code[i] and re.match(r'^#{1,6} ', L[i])]
+    hl = lambda i: len(re.match(r'^(#+) ', L[i]).group(1))
+    def hbefore(i, maxlv=6):
+        h = [x for x in heads if x <= i and hl(x) <= maxlv]
+        return h[-1] if h else None
+    def top_section(i):
+        h = hbefore(i, 2)
+        return L[h].strip() if h is not None else ''
+    def recipe_block(i):
+        b = [b for b in blocks if b[0] <= i <= b[1] and b[2] == 'Recipe']
+        return min(b, key=lambda b: b[1] - b[0]) if b else None
+    def changelog_or_glossary(i):
+        b = [b for b in blocks if b[0] <= i <= b[1] and b[2] == 'Changelog']
+        return bool(b) or top_section(i).startswith('## Glossary')
+    recipes = {}
+    for i in range(N):
+        if code[i]: continue
+        for a in re.findall(r'<a id="(recipe-[^"]+)"', L[i]):
+            recipes[a] = i
+    if not recipes: return []
+    # extent of each recipe
+    ext = {}
+    for a, i in recipes.items():
+        b = recipe_block(i)
+        if b: ext[a] = (b[0], b[1]); continue
+        h = i if re.match(r'^#+ ', L[i]) else i + 1
+        if h < N and re.match(r'^#+ ', L[h]):
+            lv = hl(h); j = h + 1
+            while j < N and not (re.match(r'^#+ ', L[j]) and not code[j] and hl(j) <= lv): j += 1
+            ext[a] = (i, j - 1)
+        else:
+            j = i + 1
+            while j < N and not re.match(r'^- <a id="recipe-', L[j]) and not L[j].startswith('#') and not _clean(L[j].strip()).startswith('</details>'): j += 1
+            ext[a] = (i, j - 1)
+    # settings: anchors named by the Settings part of Binding a domain doc, plus a domain doc's settings recipe block
+    settings = set(RP_SETTING_ANCHORS)
+    for h in heads:
+        if 'settings for edit-skill' in L[h].lower():
+            lv = hl(h); j = h + 1
+            while j < N and not (re.match(r'^#+ ', L[j]) and hl(j) <= lv): j += 1
+            for a, i in recipes.items():
+                if h <= i < j: settings.add(a)
+    # owners
+    item_start = re.compile(r'^(\s*)(?:[-*]|\d+\.) ')
+    def enclosing_item(k, indent_below):
+        # nearest list item above line k whose indent is < indent_below
+        j = k
+        while j >= 0:
+            m = item_start.match(L[j])
+            if m and len(m.group(1)) < indent_below and not recipe_block(j):
+                ind = len(m.group(1)); p = j
+                # climb to outermost item
+                while ind > 0:
+                    q = p - 1; found = None
+                    while q >= 0:
+                        mm = item_start.match(L[q])
+                        if mm and len(mm.group(1)) < ind and not recipe_block(q): found = (q, len(mm.group(1))); break
+                        if L[q].startswith('#') and not code[q]: break
+                        q -= 1
+                    if not found: break
+                    p, ind = found
+                return p
+            if L[j].startswith('#') and not code[j]: return None
+            j -= 1
+        return None
+    def owner(j):
+        if changelog_or_glossary(j): return None
+        b = recipe_block(j)
+        if b and b[3] > 0:
+            it = enclosing_item(b[0] - 1, b[3] + 1)
+            return ('item', it) if it is not None else ('section', hbefore(j))
+        if b and b[3] == 0: return ('recipeblock', b[0])
+        sec = top_section(j)
+        if sec.startswith('## Shared recipes'): return ('sharedrecipe', hbefore(j))
+        if sec.startswith('## Principles'):
+            k = j
+            while k >= 0 and not re.match(r'^- ', L[k]):
+                if L[k].startswith('#'): break
+                k -= 1
+            return ('item', k)
+        it = enclosing_item(j, 1)
+        if it is None:
+            # link inside a nested bullet whose parents are bullets: enclosing_item returns None only at heading
+            k = j
+            while k >= 0 and not item_start.match(L[k]):
+                if L[k].startswith('#') and not code[k]: break
+                k -= 1
+            if k >= 0 and item_start.match(L[k]):
+                it = enclosing_item(k, len(item_start.match(L[k]).group(1)) + 1)
+                if it is None and re.match(r'^(?:[-*]|\d+\.) ', L[k]): it = k
+        if it is not None: return ('item', it)
+        return ('section', hbefore(j))
+    out = []
+    for a, i in sorted(recipes.items(), key=lambda x: x[1]):
+        s, e = ext[a]
+        inner = {x for k in range(s, e + 1) for x in re.findall(r'<a id="([^"]+)"', L[k]) if not x.startswith('recipe-')}
+        targets = {a} | inner
+        users = {}
+        for j in range(N):
+            if code[j] or s <= j <= e: continue
+            linked = [t for t in targets if re.search(r'\]\((?:[^)#\s]*#)?' + re.escape(t) + r'\)', L[j])]
+            if not linked: continue
+            o = owner(j)
+            if o is None: continue
+            # a link from another recipe counts as that recipe's users? count the recipe itself as one user
+            users.setdefault(o, []).append(j + 1)
+        n = len(users)
+        b = recipe_block(i)
+        # position
+        pos = None
+        if b and b[3] > 0:
+            it = enclosing_item(b[0] - 1, b[3] + 1)
+            pos = ('under', ('item', it) if it is not None else None)
+        elif top_section(i).startswith('## Shared recipes'):
+            pos = ('shared',)
+        elif b and b[3] == 0:
+            # directly under a top-level item? look upward past blank lines and earlier recipe blocks
+            k = b[0] - 1
+            while k >= 0:
+                if not L[k].strip(): k -= 1; continue
+                pb = recipe_block(k)
+                if pb and pb[3] == 0 and pb[2] == 'Recipe': k = pb[0] - 1; continue
+                break
+            it = enclosing_item(k, 1) if k >= 0 and not L[k].startswith('#') else None
+            if it is None and k >= 0 and re.match(r'^(?:[-*]|\d+\.) ', L[k]): it = k
+            # is it the group's end block? nothing but blocks/blank lines until next heading of level <=2
+            q = b[1] + 1; endblock = True
+            while q < N:
+                st = L[q].strip()
+                if re.match(r'^#{1,2} ', L[q]): break
+                qb = [x for x in blocks if x[0] == q]
+                if qb: q = max(x[1] for x in qb) + 1; continue
+                if st and not any(x[0] < q < x[1] for x in blocks): endblock = False; break
+                q += 1
+            pos = ('under-or-end' if endblock else 'under', ('item', it) if it is not None else None, endblock)
+        elif top_section(i).startswith('## Shared recipes'):
+            pos = ('shared',)
+        else:
+            pos = ('other',)
+        is_setting = a in settings
+        line = i + 1
+        ul = ', '.join(sorted(_rp_label(L[o[1]]) if o[1] is not None and o[1] >= 0 else '?' for o in users))
+        if is_setting:
+            ok = pos[0] in ('shared', 'under-or-end') or (pos[0] == 'under' and len(pos) > 2 and pos[2])
+            # settings block of a domain doc is a column-0 recipe block at the end of its section
+            if not ok and b and b[3] == 0: ok = True if 'settings' in (L[hbefore(i)] or '').lower() else ok
+            if not ok:
+                out.append('finding: recipe placement: line %d: %s is a domain doc setting, so it stays in the Recipe block at the end of its group' % (line, a))
+            continue
+        if n == 1:
+            u = next(iter(users))
+            direct = pos[0] in ('under', 'under-or-end') and pos[1] == u
+            if not direct:
+                out.append('finding: recipe placement: line %d: %s is linked by one check only (%s), so it goes in its own Recipe block directly under that check' % (line, a, ul))
+        elif n >= 2:
+            shared_ok = pos[0] == 'shared' or pos[0] == 'under-or-end'
+            if not shared_ok:
+                out.append('finding: recipe placement: line %d: %s is linked by %d checks, so it stays in the Recipe block at the end of its group' % (line, a, n))
     return out

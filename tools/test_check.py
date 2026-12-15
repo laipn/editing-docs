@@ -66,3 +66,111 @@ class Plants(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _block_of(lines, anchor):
+    """Return (start, end) of the Recipe <details> block holding the recipe anchor, and the entry lines."""
+    i = next(k for k, l in enumerate(lines) if ('<a id="%s"></a>' % anchor) in l)
+    s = i
+    while not lines[s].strip().startswith('<details'): s -= 1
+    e = i
+    while lines[e].strip() != '</details>': e += 1
+    return s, e
+
+
+def _entry(lines, anchor):
+    i = next(k for k, l in enumerate(lines) if ('<a id="%s"></a>' % anchor) in l and l.startswith('- <a id'))
+    j = i + 1
+    while j < len(lines) and not lines[j].startswith('- <a id') and lines[j].strip() != '</details>': j += 1
+    return i, j
+
+
+class RecipePlacement(unittest.TestCase):
+    def findings(self, lines):
+        code, out = run_check("\n".join(lines), "SKILL.md")
+        return [l for l in out.splitlines() if 'recipe placement' in l]
+
+    def test_current_doc_places_every_recipe(self):
+        self.assertEqual(self.findings(SKILL.split("\n")), [])
+
+    def move_to_group_end(self, anchor, group_heading):
+        L = SKILL.split("\n")
+        i, j = _entry(L, anchor)
+        ent = L[i:j]; del L[i:j]
+        # drop the emptied block
+        s, e = _block_of(L, anchor) if any(('<a id="%s"></a>' % anchor) in l for l in L) else (None, None)
+        for k in range(len(L) - 1, 0, -1):
+            if L[k].strip() == '</details>' and L[k - 1].strip() == '' :
+                pass
+        g = next(k for k, l in enumerate(L) if l.strip() == group_heading)
+        nxt = next((k for k in range(g + 1, len(L)) if L[k].startswith('## ')), len(L))
+        end = max(k for k in range(g, nxt) if L[k].strip() == '</details>')
+        start = max(k for k in range(g, end) if L[k].strip().startswith('<details'))
+        L[end:end] = ent
+        return L
+
+    def test_single_use_recipe_back_in_group_end_block(self):
+        L = SKILL.split("\n")
+        i, j = _entry(L, 'recipe-subject-first')
+        ent = L[i:j]
+        s, e = _block_of(L, 'recipe-subject-first')
+        del L[s:e + 1]
+        # remove leftover blank lines
+        L = self._tidy(L)
+        g = L.index('## Prose')
+        nxt = next(k for k in range(g + 1, len(L)) if L[k].startswith('## '))
+        end = max(k for k in range(g, nxt) if L[k].strip() == '</details>')
+        L[end:end] = ent
+        f = self.findings(L)
+        self.assertTrue(any('recipe-subject-first is linked by one check only' in x for x in f), f)
+
+    def test_shared_recipe_moved_under_one_check(self):
+        L = SKILL.split("\n")
+        i, j = _entry(L, 'recipe-defect-catalog')
+        ent = L[i:j]; del L[i:j]
+        m = next(k for k, l in enumerate(L) if l.startswith('- <a id="missed-check">'))
+        L[m + 1:m + 1] = ['', '<details>', '<summary>Recipe</summary>', ''] + ent + ['', '</details>', '']
+        f = self.findings(L)
+        self.assertTrue(any('recipe-defect-catalog is linked by 2 checks' in x for x in f), f)
+
+    def test_setting_moved_under_one_check(self):
+        L = SKILL.split("\n")
+        i, j = _entry(L, 'recipe-capital-words')
+        ent = L[i:j]; del L[i:j]
+        m = next(k for k, l in enumerate(L) if l.startswith('- <a id="pronoun-check">'))
+        L[m + 1:m + 1] = ['', '<details>', '<summary>Recipe</summary>', ''] + ent + ['', '</details>', '']
+        f = self.findings(L)
+        self.assertTrue(any('recipe-capital-words is a domain doc setting' in x for x in f), f)
+
+    def test_single_use_recipe_under_another_check(self):
+        L = SKILL.split("\n")
+        i, j = _entry(L, 'recipe-hedge-words')
+        ent = L[i:j]
+        s, e = _block_of(L, 'recipe-hedge-words')
+        del L[s:e + 1]
+        L = self._tidy(L)
+        m = next(k for k, l in enumerate(L) if l.startswith('- <a id="pronoun-check">'))
+        L[m + 1:m + 1] = ['', '<details>', '<summary>Recipe</summary>', ''] + ent + ['', '</details>', '']
+        f = self.findings(L)
+        self.assertTrue(any('recipe-hedge-words is linked by one check only' in x for x in f), f)
+
+    def test_doc_without_recipes_is_not_checked(self):
+        self.assertEqual(self.findings(['# Doc', '', 'Some text here.']), [])
+
+    @staticmethod
+    def _tidy(L):
+        out = []
+        for k, l in enumerate(L):
+            out.append(l)
+        # collapse runs of 3+ blank lines and drop an empty details block
+        res = []
+        k = 0
+        while k < len(out):
+            if out[k].strip().startswith('<details') and k + 3 < len(out) and out[k + 1].strip() == '<summary>Recipe</summary>':
+                q = k + 2
+                while q < len(out) and not out[q].strip(): q += 1
+                if q < len(out) and out[q].strip() == '</details>':
+                    k = q + 1
+                    continue
+            res.append(out[k]); k += 1
+        return res

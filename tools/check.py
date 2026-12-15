@@ -112,6 +112,7 @@ def main(argv=None):
         found += ec.pr13_trigger_checks(L, triggers_heading=tr, rules_start=start, rules_end=end)
     else:
         found += [f for f in ec.pr11_checks(L, ec.GENERIC_IDS, a.doc, rules_start='\x00', rules_end='\x00')]
+    found += ec.recipe_placement_findings(L)
     kept, supp = ec.apply_suppressions(L, found, ec.GENERIC_IDS)
     seen = set(); final = []
     for f in kept:
