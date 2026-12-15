@@ -38,7 +38,9 @@ Usage (from the folder of the doc, with the semantic dependencies):
 Install the dependencies with: pip install sentence-transformers scikit-learn numpy
 """
 import argparse
+import hashlib
 import json
+import os
 import math
 import re
 import sys
@@ -303,11 +305,92 @@ def tfidf_matrix(docs):
     return mat @ mat.T
 
 
+CACHE = {"dir": None, "hits": 0, "misses": 0}
+
+
+def default_cache_dir():
+    """--cache-dir, else the EDIT_SKILL_SIMILARITY_CACHE environment variable, else ~/.cache/edit-skill/similarity."""
+    return os.environ.get("EDIT_SKILL_SIMILARITY_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "edit-skill", "similarity")
+
+
+def cache_key(model_name, text):
+    return hashlib.sha256((model_name + text).encode("utf-8")).hexdigest()
+
+
+def cache_path(root, key):
+    return os.path.join(root, key[:2], key + ".npy")
+
+
 def embed_vectors(docs, model_name):
+    """Embed the texts, reusing each text's cached vector (keyed by sha256(model name + text)) and embedding only the misses."""
     import numpy as np
     from sentence_transformers import SentenceTransformer
-    model = SentenceTransformer(model_name, device="cpu")
-    return np.asarray(model.encode(docs, batch_size=64, normalize_embeddings=True, show_progress_bar=False))
+    docs = list(docs)
+    if not docs:
+        return np.asarray(SentenceTransformer(model_name, device="cpu").encode(docs, batch_size=64, normalize_embeddings=True, show_progress_bar=False))
+    root = CACHE["dir"]
+    found = {}
+    todo = []
+    if root:
+        for t in dict.fromkeys(docs):
+            p = cache_path(root, cache_key(model_name, t))
+            try:
+                found[t] = np.load(p, allow_pickle=False)
+            except Exception:
+                todo.append(t)
+    else:
+        todo = list(dict.fromkeys(docs))
+    CACHE["hits"] += len(docs) - sum(1 for t in docs if t in set(todo))
+    CACHE["misses"] += sum(1 for t in docs if t in set(todo))
+    if todo:
+        model = SentenceTransformer(model_name, device="cpu")
+        fresh = np.asarray(model.encode(todo, batch_size=64, normalize_embeddings=True, show_progress_bar=False))
+        for t, v in zip(todo, fresh):
+            found[t] = v
+            if root:
+                p = cache_path(root, cache_key(model_name, t))
+                try:
+                    os.makedirs(os.path.dirname(p), exist_ok=True)
+                    tmp = p + ".%d.tmp" % os.getpid()
+                    with open(tmp, "wb") as f:
+                        np.save(f, np.asarray(v))
+                    os.replace(tmp, p)
+                except Exception as exc:
+                    print("cache write skipped (%s)" % exc, file=sys.stderr)
+    return np.stack([found[t] for t in docs])
+
+
+def take_run_lock(lock_dir):
+    """One similarity run at a time on this computer: hold an exclusive lock on a file in the cache folder until the process ends."""
+    try:
+        os.makedirs(lock_dir, exist_ok=True)
+        f = open(os.path.join(lock_dir, "similarity.lock"), "a+")
+    except Exception as exc:
+        print("lock skipped (%s)" % exc, file=sys.stderr)
+        return None
+    try:
+        import fcntl
+        try:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("waiting: another similarity run holds the lock; this run starts when it ends", file=sys.stderr, flush=True)
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+    except ImportError:
+        import msvcrt
+        import time
+        f.seek(0)
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            print("waiting: another similarity run holds the lock; this run starts when it ends", file=sys.stderr, flush=True)
+            while True:
+                try:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    time.sleep(1)
+    return f
 
 
 def term_overlap(a, b, min_terms=0):
@@ -648,7 +731,14 @@ def main():
     ap.add_argument("--no-semantic", action="store_true", help="lexical scores only")
     ap.add_argument("--changed-from", metavar="BASE_DOC",
                     help="the doc's text before the edit: list only the matches that include a sentence on a line the edit changed or added (a normal edit); leave it out on a full review, which compares every match")
+    ap.add_argument("--cache-dir", default=None,
+                    help="folder of cached sentence vectors (default: $EDIT_SKILL_SIMILARITY_CACHE or ~/.cache/edit-skill/similarity)")
+    ap.add_argument("--no-cache", action="store_true", help="embed every text and neither read nor write the cache")
+    ap.add_argument("--no-lock", action="store_true", help="do not wait for other similarity runs on this computer")
     args = ap.parse_args()
+    cache_dir = os.path.abspath(args.cache_dir or default_cache_dir())
+    CACHE["dir"] = None if args.no_cache else cache_dir
+    LOCK = None if args.no_lock else take_run_lock(cache_dir)
 
     import numpy as np
     changed_lines = None
