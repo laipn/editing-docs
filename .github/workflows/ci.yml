@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Tests
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+      - name: Doc checks
+        run: |
+          for doc in SKILL.md README.md AGENTS.md triggers.md; do
+            python3 tools/check.py "$doc" --root .
+          done
+      - name: Trigger table
+        run: python3 tools/check_triggers.py --table triggers.md --skills . --root .
+      - name: Pinned SHA placeholder
+        run: grep -q "doesn't start with 0000000," SKILL.md

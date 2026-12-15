@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Scripted finders behind the judgment passes. They list candidates with line numbers and never edit the doc.
+
+usage: pass-assist.py --doc DOC.md --out findings.json [--passes "Reader pass,..."] [--check check.py]
+                      [--sim sim.json]
+
+The output maps each pass name to a list of {"line": n, "why": text}.
+"""
+import argparse, collections, json, os, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from passlib import lf, sections, section_of_line
+
+STOP = set("a an the of to in on at for and or but is are was were be been it this that these those with as by from into than then so not no do does did can will should must only each every any all its their his her there when where which who what how if when after before about over under also more most such one two".split())
+FILLER = re.compile(r"\b(it is important to|it is worth|please note|keep in mind that|needless to say|as mentioned|in other words|put differently|it should be noted)\b", re.I)
+PRON = re.compile(r"\b(it|this|that|they|them|those)\b", re.I)
+
+def prose_lines(text):
+    """(line number, text, indent) of prose bullets and paragraphs outside code, tables, diagrams, changelogs."""
+    out = []; fence = False; det = 0; skip = 0
+    for i, l in enumerate(text.split("\n")):
+        s = l.strip()
+        if s.startswith(chr(96) * 3): fence = not fence; continue
+        if fence: continue
+        if s.startswith("<details"):
+            det += 1; skip += 1 if re.search(r"Changelog|Diagram", l) else 0
+            if "<summary>" not in l: pass
+            continue
+        if s.startswith("</details>"): det = max(0, det - 1); skip = max(0, skip - 1) if skip else 0; continue
+        if s.startswith("<summary>"):
+            if re.search(r"Changelog|Diagram", s): skip = max(skip, 1)
+            continue
+        if skip or not s or s.startswith(("#", "|", "<a id", "Policies:", "Notes:", "Recipe:")): continue
+        t = re.sub(r"^(\s*)([-*]|\d+\.)\s+", "", l).strip()
+        t = re.sub(r"<a id=\"[^\"]*\"></a>", "", t)
+        if len(t.split()) >= 6: out.append((i + 1, t, len(l) - len(l.lstrip())))
+    return out
+
+def sentences(t):
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
+    return [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=[A-Z\"])", t) if len(x.split()) >= 5]
+
+def content(s): return {w for w in re.findall(r"[a-z][a-z\-]{2,}", s.lower()) if w not in STOP}
+def numbers(s): return sorted(re.findall(r"\d+(?:\.\d+)?", s))
+
+def f_check(text, a, mode):
+    rc = subprocess.run([sys.executable, a.check, a.doc], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    res = []; L = text.split("\n")
+    for l in rc.splitlines():
+        m = re.match(r"finding: ([^:]+): line (\d+)", l)
+        if not m: continue
+        if mode == "check": res.append({"line": int(m.group(2)), "why": l[:120]}); continue
+        if not re.search(r"undefined|unlinked", m.group(1)): continue
+        t = re.search(r'"([^"]+)"|' + chr(96) + r"([^" + chr(96) + r"]+)" + chr(96), l.split(": line", 1)[1])
+        term = (t.group(1) or t.group(2)) if t else None
+        if not term: continue
+        for i, x in enumerate(L):
+            if term.lower() in x.lower(): res.append({"line": i + 1, "why": "finding: " + l[:90]}); break
+    return res
+
+def f_sim(text, a, single_home):
+    if not a.sim: return None
+    d = json.load(open(a.sim, encoding="utf-8")); A = d["all_sentences"]; S = d["sentences"]; res = []
+    # pairs and clusters index the scored sentences ("sentences"); spans index every sentence ("all_sentences")
+    for p in d["pairs"]:
+        if single_home and p.get("same_section"): continue
+        for k in ("a", "b"): res.append({"line": S[p[k]]["line"], "why": "similar pair %.2f" % p["combined"]})
+    for c in d["clusters"]:
+        for m in c["members"]: res.append({"line": S[m]["line"], "why": "cluster of %d" % c["size"]})
+    for sp in d.get("spans", []):
+        for g in range(sp["a0"], sp["a1"] + 1): res.append({"line": A[g]["line"], "why": "repeated passage"})
+        for g in range(sp["b0"], sp["b1"] + 1): res.append({"line": A[g]["line"], "why": "repeated passage"})
+    return res
+
+def f_necessity(pl, secs):
+    res = []; by = collections.defaultdict(list)
+    for n, t, _ in pl:
+        for s in sentences(t):
+            if FILLER.search(s): res.append({"line": n, "why": "filler opener"})
+            by[section_of_line(secs, n)].append((n, s))
+    for k, items in by.items():
+        for i in range(len(items)):
+            ci = content(items[i][1])
+            if len(ci) < 5: continue
+            for j in range(i + 1, len(items)):
+                cj = content(items[j][1])
+                if len(cj) >= 5 and len(ci & cj) / len(ci | cj) >= 0.7 and items[i][1] != items[j][1]:
+                    res.append({"line": items[j][0], "why": "restates the sentence at line %d" % items[i][0]})
+    return res
+
+def f_consistency(pl):
+    idx = collections.defaultdict(list); items = []
+    for n, t, _ in pl:
+        for s in sentences(t):
+            if re.search(r"\d", s) and len(content(s)) >= 6: items.append((n, s, content(s)))
+    for i, (_, _, c) in enumerate(items):
+        for w in c: idx[w].append(i)
+    res = []; seen = set()
+    for i, (n, s, c) in enumerate(items):
+        cand = collections.Counter(j for w in c if len(idx[w]) < 40 for j in idx[w] if j > i)
+        for j, cnt in cand.items():
+            if cnt < 5: continue
+            n2, s2, c2 = items[j]
+            if n2 == n: continue
+            if len(c & c2) / len(c | c2) >= 0.6 and numbers(s) != numbers(s2) and (i, j) not in seen:
+                seen.add((i, j)); res += [{"line": n, "why": "numbers differ from line %d" % n2}, {"line": n2, "why": "numbers differ from line %d" % n}]
+    return res
+
+def f_reader(text):
+    L = text.split("\n"); cnt = collections.Counter(); first = {}; fence = False
+    for i, l in enumerate(L):
+        if l.strip().startswith(chr(96) * 3): fence = not fence; continue
+        if fence: continue
+        for m in re.finditer(chr(96) + r"([A-Z][a-z]+(?:[A-Z][a-z]+)+)" + chr(96), l):
+            cnt[m.group(1)] += 1; first.setdefault(m.group(1), i + 1)
+    return [{"line": first[w], "why": "input %s is named once and nowhere else" % w} for w, c in cnt.items() if c == 1]
+
+def f_heading_collision(text, secs):
+    norm = lambda t: re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", "", re.sub(r"s\b", "", t.lower()))).strip()
+    d = collections.defaultdict(list)
+    for s in secs: d[norm(re.sub(r"<[^>]+>|\[|\]|\([^)]*\)", "", s["title"]))].append(s["start"])
+    return [{"line": n, "why": "heading shares its wording with another"} for v in d.values() if len(v) > 1 for n in v]
+
+def f_heading_fit(secs):
+    res = []
+    for s in secs:
+        toks = [w for w in re.findall(r"[a-z]{4,}", s["title"].lower()) if w not in STOP]
+        body = "\n".join(s["body"].split("\n")[1:12]).lower()
+        if toks and not any(w[:5] in body for w in toks) and len(body) > 200: res.append({"line": s["start"], "why": "no word of the heading appears in the section's opening"})
+    return res
+
+def f_pronoun(pl):
+    res = []
+    for n, t, _ in pl:
+        for s in sentences(t):
+            if len(s.split()) <= 14 and "[" not in s and chr(96) not in s and len(PRON.findall(s)) >= 2 and re.match(r"(It|This|That|They)\b", s):
+                res.append({"line": n, "why": "bare pronouns: " + s[:60]})
+    return res
+
+def f_subject_first(pl):
+    res = []
+    for n, t, _ in pl:
+        d = 0; mx = 0
+        for ch in re.sub(r"\]\([^)]*\)", "]", t):
+            if ch == "(": d += 1; mx = max(mx, d)
+            elif ch == ")": d = max(0, d - 1)
+        if mx >= 2: res.append({"line": n, "why": "parenthesis inside a parenthesis"})
+    return res
+
+def _skill_text():
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "SKILL.md")
+    return open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+
+def f_direct(text, pl):
+    src = text if 'recipe-hedge-words"></a>' in text else _skill_text()  # a doc without its own list uses edit-skill's
+    hed = re.findall(chr(96) + r"([^" + chr(96) + r"]+)" + chr(96), (re.search(r"recipe-hedge-words\"></a>Hedge words:(.*)", src) or [None, ""])[1])
+    rx = re.compile(r"(?<![\w-])(" + "|".join(re.escape(h) for h in hed) + r")(?![\w-])", re.I) if hed else None
+    res = []
+    for n, t, _ in pl:
+        if rx and rx.search(re.sub(chr(96) + r"[^" + chr(96) + r"]*" + chr(96), "", t)): res.append({"line": n, "why": "hedge word"})
+        if FILLER.search(t) or re.search(r"\b\d+ to \d+ (seconds|minutes)\b", t): res.append({"line": n, "why": "filler or spelled-out duration"})
+    return res
+
+def run(a, only=None):
+    text = lf(a.doc); secs = sections(text); pl = prose_lines(text)
+    P = {
+     "Check pass": lambda: f_check(text, a, "check"),
+     "Glossary pass": lambda: f_check(text, a, "glossary"),
+     "Similarity pass": lambda: f_sim(text, a, False),
+     "Single-home pass": lambda: f_sim(text, a, True),
+     "Sentence necessity pass": lambda: f_necessity(pl, secs),
+     "Consistency pass": lambda: f_consistency(pl),
+     "Reader pass": lambda: f_reader(text),
+     "Heading collision pass": lambda: f_heading_collision(text, secs),
+     "Heading fit pass": lambda: f_heading_fit(secs),
+     "Pronoun rule": lambda: f_pronoun(pl),
+     "Subject-first rule": lambda: f_subject_first(pl),
+     "Direct prose pass": lambda: f_direct(text, pl),
+     # merged passes (edit-skill, 2026-12-15): the finders of the passes each one replaced
+     "Redundancy pass": lambda: (f_sim(text, a, True) or []) + (f_necessity(pl, secs) or []) if f_sim(text, a, True) is not None else None,
+     "Headings": lambda: (f_heading_collision(text, secs) or []) + (f_heading_fit(secs) or []),
+     "Define every term": lambda: f_check(text, a, "glossary"),
+     "Merge-first pass": lambda: f_sim(text, a, True),
+    }
+    ALIASES = {"Single-home pass": "Redundancy pass", "Sentence necessity pass": "Redundancy pass", "Heading fit pass": "Headings", "Heading collision pass": "Headings", "Glossary pass": "Define every term"}
+    out = {}
+    for name in (only or list(P)):
+        r = P[name](); out[name] = r
+    return out
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--doc", required=True); ap.add_argument("--out", required=True); ap.add_argument("--passes")
+    ap.add_argument("--check"); ap.add_argument("--sim")
+    a = ap.parse_args()
+    only = [x.strip() for x in a.passes.split(",")] if a.passes else None
+    res = run(a, only)
+    json.dump(res, open(a.out, "w"), indent=1)
+    print({k: (len(v) if v is not None else "skipped (no --sim)") for k, v in res.items()})
+
+if __name__ == "__main__": main()

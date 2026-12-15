@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Planted-defect test for a full review.
+
+  seed-defects.py plant --doc DOC.md --work DIR [--seed N]
+      copies the doc to DIR/scratch.md, plants 2 or 3 known defects for each pass, picked at random from the pass's
+      catalog (the doc's defect catalog recipe), and writes the answer key to DIR/.key/answers.json.
+  seed-defects.py grade --doc DOC.md --work DIR --findings findings.json [--out .passes/defect-test.json]
+      compares what each pass found on the scratch copy with the key. A miss fails the review, except for the soft
+      passes, which are reported only. Misses are written to DIR/missed-checks.md for the missed check rule.
+
+The scratch copy never goes back into the real doc, and the passes never read the key.
+"""
+import argparse, datetime, json, os, random, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from passlib import lf, sha_text, sections
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import importlib.util
+_s = importlib.util.spec_from_file_location("pass_assist", os.path.join(os.path.dirname(os.path.abspath(__file__)), "pass-assist.py"))
+PA = importlib.util.module_from_spec(_s); _s.loader.exec_module(PA)
+
+CATALOG = {  # pass -> defect types
+ "Check pass": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "missing-trigger", "unknown-trigger", "index-drift"],
+ "Similarity pass": ["reworded-duplicate"],
+ "Consistency pass": ["conflicting-number"],
+ "Reader pass": ["missing-input"],
+ "Pronoun rule": ["bare-pronoun"],
+ "Subject-first rule": ["nested-parentheses"],
+ "Direct prose pass": ["hedge-word", "filler-opener"],
+ # merged passes (edit-skill, 2026-12-15)
+ "Redundancy pass": ["reworded-duplicate", "restating-sentence", "filler-opener"],
+ "Headings": ["duplicate-heading", "near-duplicate-heading", "renamed-heading"],
+ "Define every term": ["undefined-term", "undefined-label"],
+ "Merge-first pass": ["reworded-duplicate"],
+}
+MERGED = {"Single-home pass": "Redundancy pass", "Sentence necessity pass": "Redundancy pass", "Heading fit pass": "Headings", "Heading collision pass": "Headings", "Glossary pass": "Define every term"}
+SY = ['quill','vex','zorb','mar','pel','drun','kyl','fen','tov','bral']
+SOFT = []
+SYN = {"always": "in every case", "never": "at no time", "make": "build", "makes": "builds", "keep": "retain", "keeps": "retains", "only": "solely", "each": "every", "when": "once", "until": "up to the point that", "stretch": "span", "add": "append", "write": "record", "use": "apply", "before": "ahead of", "after": "following", "whole": "entire", "start": "beginning", "end": "finish", "show": "display", "pick": "choose", "picks": "chooses", "drop": "discard", "so": "which means", "with": "using", "because": "since", "need": "require", "needs": "requires"}
+
+def reword(s):
+    out = []
+    for tok in s.split(" "):
+        core = re.sub(r"^\W+|\W+$", "", tok)
+        if core.lower() in SYN and not tok.startswith(("[", chr(96))): out.append(tok.replace(core, SYN[core.lower()]))
+        else: out.append(tok)
+    return " ".join(out)
+
+def candidates(text, secs):
+    pl = PA.prose_lines(text); res = []
+    for n, t, ind in pl:
+        if len(t.split()) >= 12 and not re.match(r"^\d+\.", text.split("\n")[n - 1].strip()) or len(t.split()) >= 12:
+            res.append((n, t, ind))
+    return res
+
+def plant(a):
+    rng = random.Random(a.seed)
+    text = lf(a.doc); L = text.split("\n"); secs = sections(text)
+    cand = candidates(text, secs)
+    sec_of = lambda n: next((s["key"] for s in reversed(secs) if s["start"] <= n <= s["end"]), None)
+    used = set(); plants = []; inserts = {}; edits = {}
+    def site(exclude_sec=None, need_digit=False):
+        for _ in range(500):
+            n, t, ind = rng.choice(cand)
+            if n in used or n + 1 in used or n - 1 in used: continue
+            if exclude_sec and sec_of(n) == exclude_sec: continue
+            if need_digit and not re.search(r"\d", t): continue
+            return n, t, ind
+        raise SystemExit("no site")
+    def sentence_from(t):
+        ss = [x for x in PA.sentences(t) if 10 <= len(x.split()) <= 40 and chr(96) not in x]
+        return rng.choice(ss) if ss else None
+    wordsA = "the clip".split()
+    for name, types in CATALOG.items():
+        plan = list(types) if (a.check_all and name == "Check pass") else [rng.choice(types) for _ in range(rng.choice([2, 3]))]
+        for ty in plan:
+            n, t, ind = site(need_digit=(ty == "conflicting-number"))
+            pre = " " * ind + "- "; txt = None; extra = {}
+            if ty == "long-sentence":
+                st = [x for x in range(len(L)) if re.match(r"^\d+\. ", L[x]) and (x + 1) not in used and 600 < x and "allow sentence-too-long" not in next((q["body"] for q in secs if q["start"] <= x + 1 <= q["end"]), "") and chr(96) * 3 + "prolog" in next((q["body"] for q in secs if q["start"] <= x + 1 <= q["end"]), "")]
+                x = rng.choice(st)
+                edits[x + 1] = L[x] + " Each of the steps in this section runs in the order that the editor has chosen for it and in the way that the build has been set up to run it, and it keeps going through every file that the earlier steps have written and every file that the later steps are still going to read, so that nothing is lost between one step and the step that follows it in the build."
+                used.add(x + 1); plants.append({"pass": name, "type": ty, "orig_line": x + 1, "span": 1}); continue
+            elif ty == "may-word": txt = "The editor may run this step again whenever the result looks wrong."
+            elif ty == "hedge-word": txt = "This part is basically a bit loose and roughly right most of the time."
+            elif ty == "filler-opener": txt = "It is important to keep in mind that this part of the doc matters for the whole build."
+            elif ty == "redundant-link": txt = "See [Draft](#draft) and then [Draft](#draft) again for the rest of the build."
+            elif ty == "bare-this": txt = "This is the reason the next step runs."
+            elif ty == "spelled-duration": txt = "The step waits 12 seconds before it runs again."
+            elif ty in ("missing-trigger", "unknown-trigger", "index-drift"):
+                if ty == "index-drift":
+                    tgt = [i for i, l in enumerate(L) if re.match(r"^\| [a-z\-]+ \| .*\| .*\[[^\]]+\]\(#[^)]+\), \[[^\]]+\]\(#[^)]+\) \|$", l) and (i + 1) not in used]
+                    if not tgt: continue
+                    i = rng.choice(tgt); l2 = re.sub(r", \[[^\]]+\]\(#[^)]+\) \|$", " |", L[i])
+                else:
+                    tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*(Sentence length|Link text|Avoid "may"|Sentence case)', l) and " Runs when: " in l and (i + 1) not in used]
+                    if not tgt: continue
+                    i = rng.choice(tgt)
+                    l2 = re.sub(r" Runs when: .*$", "", L[i]) if ty == "missing-trigger" else re.sub(r"Runs when: [a-z\-]+", "Runs when: no-such-trigger", L[i])
+                if l2 == L[i]: continue
+                edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
+            elif ty in ("missing-enforcer", "unknown-enforcer", "judgment-mechanical"):
+                tgt = [i for i, l in enumerate(L) if re.match(r'^- (?:<a id="[^"]+"></a>)+\*\*(' + {"missing-enforcer": 'Avoid "may"|Link text', "unknown-enforcer": 'Sentence case|Spell out acronyms', "judgment-mechanical": 'Sentence length'}[ty] + ')', l) and (i + 1) not in used]
+                if not tgt: continue
+                i = rng.choice(tgt); l = L[i]
+                if ty == "missing-enforcer": l2 = re.sub(r" Enforced by: .*$", "", l)
+                elif ty == "unknown-enforcer": l2 = re.sub(r"(Enforced by: check\.py )[a-z\-]+", r"\1no-such-check", l)
+                else: l2 = re.sub(r"Enforced by: .*$", "Enforced by: judgment (Reader pass).", l)
+                if l2 == l: continue
+                edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
+            elif ty == "reworded-duplicate":
+                s0 = None
+                for _ in range(200):
+                    m, mt, _i = rng.choice(cand); s0 = sentence_from(mt)
+                    if s0 and sec_of(m) != sec_of(n) and m not in used and not re.search(r"\d", s0): break
+                    s0 = None
+                if not s0: raise SystemExit("no source sentence")
+                txt = reword(s0); extra = {"partner": m}; used.add(m)
+            elif ty == "restating-sentence":
+                s0 = sentence_from(t) or None
+                if not s0: continue
+                w = s0.rstrip(".").split(" "); txt = "Put differently, " + " ".join(w[len(w)//2:] + ["and"] + w[:len(w)//2]).lower() + "."
+                extra = {"partner": n}
+            elif ty == "conflicting-number":
+                ss = [x for x in PA.sentences(t) if re.search(r"\d", x) and chr(96) not in x]
+                if not ss: continue
+                s0 = ss[0]; txt = re.sub(r"\d+", lambda m: str(int(float(m.group(0))) + 7), s0, count=1); extra = {"partner": n}
+                if txt == s0: continue
+                m = None
+            elif ty == "undefined-term": hy = "%s-%s" % (rng.choice(SY), rng.choice(SY)); txt = "The %s %ser handles the %sing stage before the build moves on. Then the %s keeps its result for the next run." % (hy, rng.choice(SY), rng.choice(SY), hy)
+            elif ty == "undefined-label": txt = "The %s %s holds every result until the %s pass has read it." % (rng.choice(SY).title()+rng.choice(SY), rng.choice(["Ledger","Vault","Ring"]), rng.choice(SY).title()+rng.choice(SY))
+            elif ty == "missing-input": txt = "Then compare each result with " + chr(96) + rng.choice(SY).title() + rng.choice(SY) + rng.choice(["Table","Grid","Ledger"]) + chr(96) + " from the previous run."
+            elif ty == "bare-pronoun": txt = rng.choice(["It does this when that happens.", "This means they stay as it is."])
+            elif ty == "nested-parentheses": txt = "The editor picks the clip (the one that fits (or the one before it) when the first is out) and moves on."
+            elif ty in ("duplicate-heading", "near-duplicate-heading"):
+                hs = [s for s in secs if s["level"] >= 4 and not re.search(r"[<\[]", s["title"])]
+                h = rng.choice(hs); title = h["title"] if ty == "duplicate-heading" else (h["title"][:-1] if h["title"].endswith("s") else h["title"] + "s")
+                txt = "\n" + "#" * h["level"] + " " + title + "\n\nThe editor reads this part after the build ends."; pre = ""; extra = {"heading": True}
+            elif ty == "renamed-heading":
+                hs = [s for s in secs if s["level"] >= 4 and not re.search(r"[<\[]", s["title"]) and s["start"] not in used and len(s["body"]) > 600]
+                h = rng.choice(hs); edits[h["start"]] = "#" * h["level"] + " Miscellaneous notes"; used.add(h["start"])
+                plants.append({"pass": name, "type": ty, "orig_line": h["start"], "span": 1, "key_section": h["key"]}); continue
+            if txt is None: continue
+            used.add(n); inserts[n] = inserts.get(n, []) + [pre + txt if not extra.get("heading") else txt]
+            plants.append({"pass": name, "type": ty, "site": n, "span": len(inserts[n][-1].split("\n")), "partner_orig": extra.get("partner"), "text": txt[:80]})
+    # apply insertions bottom-up and compute final lines
+    out = list(L)
+    for i, ln in edits.items(): out[i - 1] = ln
+    for s in sorted(inserts, reverse=True): out[s:s] = sum([x.split("\n") for x in inserts[s]], [])
+    ins_sorted = sorted((s, sum(len(x.split("\n")) for x in v)) for s, v in inserts.items())
+    shift = lambda o: sum(c for s, c in ins_sorted if s < o)
+    for p in plants:
+        if "site" in p:
+            p["line"] = p["site"] + 1 + shift(p["site"]) + (1 if p["span"] > 1 else 0)
+            if p["span"] > 1: p["span"] = 1
+            if p.get("partner_orig"): p["partner_line"] = p["partner_orig"] + shift(p["partner_orig"])
+        else: p["line"] = p["orig_line"] + shift(p["orig_line"])
+    os.makedirs(os.path.join(a.work, ".key"), exist_ok=True)
+    open(os.path.join(a.work, "scratch.md"), "w", encoding="utf-8", newline="\n").write("\n".join(out))
+    json.dump({"seed": a.seed, "plants": plants}, open(os.path.join(a.work, ".key", "answers.json"), "w"), indent=1)
+    print("planted", len(plants), "defects in", os.path.join(a.work, "scratch.md"))
+
+def grade(a):
+    key = json.load(open(os.path.join(a.work, ".key", "answers.json"))); F = json.load(open(a.findings))
+    per = {}; per_type = {}; misses = []; plants = key["plants"]
+    for p in plants:
+        name = p["pass"]; d = per.setdefault(name, {"planted": 0, "caught": 0, "soft": name in SOFT, "misses": []})
+        d["planted"] += 1; fl = F.get(name); pt = per_type.setdefault(p["type"], {"pass": name, "planted": 0, "caught": 0}); pt["planted"] += 1
+        lines = set(f["line"] for f in (fl or []))
+        hit = any(p["line"] <= x < p["line"] + p["span"] for x in lines) or (p.get("partner_line") in lines and name in ("Similarity pass", "Single-home pass") and False)
+        if hit: d["caught"] += 1; pt["caught"] += 1
+        else:
+            m = {"pass": name, "type": p["type"], "line": p["line"], "text": p.get("text", ""), "soft": name in SOFT}
+            d["misses"].append(m); misses.append(m)
+    hard = [m for m in misses if not m["soft"]]
+    res = {"doc_sha256": sha_text(lf(a.doc)), "seed": key["seed"], "plants": len(plants), "per_pass": per, "per_type": per_type,
+           "hard_misses": len(hard), "soft_misses": len(misses) - len(hard), "ok": not hard,
+           "ran_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
+    out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.doc)), ".passes", "defect-test.json")
+    os.makedirs(os.path.dirname(out), exist_ok=True); json.dump(res, open(out, "w"), indent=1)
+    with open(os.path.join(a.work, "missed-checks.md"), "w", encoding="utf-8") as f:
+        for m in misses: f.write("- %s missed a planted %s at scratch line %d (%s). Root cause: to record under the missed check rule.\n" % (m["pass"], m["type"], m["line"], "soft" if m["soft"] else "hard"))
+    for n, d in per.items(): print("%-26s planted %d caught %d%s" % (n, d["planted"], d["caught"], " (soft)" if d["soft"] else ""))
+    print("OK" if res["ok"] else "FAILED: %d hard misses" % len(hard)); return 0 if res["ok"] else 1
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["plant", "grade"])
+    ap.add_argument("--doc", required=True); ap.add_argument("--work", required=True); ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--findings"); ap.add_argument("--out"); ap.add_argument("--check-all", action="store_true")
+    a = ap.parse_args(); os.makedirs(a.work, exist_ok=True)
+    return plant(a) if a.cmd == "plant" else grade(a)
+
+if __name__ == "__main__": sys.exit(main() or 0)

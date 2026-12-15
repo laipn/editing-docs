@@ -1,0 +1,13 @@
+#!/bin/sh
+# Pre-commit hook for edit-skill: runs the doc checks, the trigger check and the tests.
+# Install: cp hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+status=0
+for doc in SKILL.md README.md AGENTS.md triggers.md; do
+  python3 tools/check.py "$doc" --root . >/tmp/edit-skill-check.$$ 2>&1 || { echo "pre-commit: $doc has findings:"; cat /tmp/edit-skill-check.$$; status=1; }
+done
+rm -f /tmp/edit-skill-check.$$
+python3 tools/check_triggers.py --table triggers.md --skills . --root . || status=1
+python3 -m unittest discover -s tools -p 'test_*.py' -q || status=1
+exit $status
