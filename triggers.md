@@ -14,4 +14,5 @@ This file lists the triggers of this repository, in the table format of [agent-t
 | before-push | Push or pull request | A commit changes a doc that binds to edit-skill | `SKILL.md#push-gate` | prompt only, VCS hook |
 | missed-check | File edit | An edit check finds a defect an earlier check covers | `SKILL.md#missed-check` | prompt only |
 | criteria-change | File change | A bound doc changes while a run that reads it is under way | `SKILL.md#criteria-changes` | prompt only |
+| fix-confirm | User message or file edit | A process or doc change is meant to fix a concrete defect, and the agent is about to treat that fix as done or push it | `SKILL.md#missed-check` | prompt only |
 | self-update | User message | A real user message arrives while edit-skill applies | `SKILL.md#self-update` | prompt only, tool hook |
