@@ -1,7 +1,7 @@
 ---
 name: edit-skill
-description: Trigger every-edit, new-check, correction, hand-fix, full-review, before-push, missed-check, criteria-change and self-update. Load this skill when you edit, review, commit or push a doc that binds to edit-skill or its owner corrects that doc or its output, and run the edit checks its event table names; on every turn with a real user message, before replying, read the head commit of laipn/edit-skill branch main, and if its short SHA is not 0000000, re-sync this skill folder from the repo, reload this file and rewrite that SHA here to the new short SHA, skipping turns started by background work.
-triggers: [every-edit, new-check, correction, hand-fix, full-review, before-push, missed-check, criteria-change, self-update]
+description: Trigger every-edit, new-check, correction, hand-fix, full-review, before-push, missed-check, criteria-change, fix-confirm and self-update. Load this skill when you edit, review, commit or push a doc that binds to edit-skill or its owner corrects that doc or its output, and run the edit checks its event table names; on every turn with a real user message, before replying, read the head commit of laipn/edit-skill branch main, and if its short SHA is not 0000000, re-sync this skill folder from the repo, reload this file and rewrite that SHA here to the new short SHA, skipping turns started by background work.
+triggers: [every-edit, new-check, correction, hand-fix, full-review, before-push, missed-check, criteria-change, fix-confirm, self-update]
 ---
 
 # Edit skill
@@ -53,6 +53,7 @@ The [Triggers](#triggers) table is the one list of triggers and the only record 
 | before-push | a commit is about to be pushed | the agent is about to commit or push the doc | [Whole-doc check](#whole-doc-check), [Scripted check](#scripted-check), [Push gate](#push-gate) |
 | missed-check | an edit check misses a defect | a later check, a planted-defect check or a reviewer finds a defect that an earlier check covers | [Missed check](#missed-check) |
 | criteria-change | a rule changes its criteria while a run is under way | the doc changes while a run that reads it is still going | [Criteria changes count as changes](#criteria-changes) |
+| fix-confirm | a process or doc change is meant to fix a concrete defect | the agent is about to treat that fix as done, or is about to push the change that claims to fix a named failing case | [Missed check](#missed-check) |
 
 Enforced by: check.py trigger-table-mismatch.
 
@@ -258,6 +259,10 @@ Edit checks review the doc itself, not build outputs. The [Triggers](#triggers) 
     3. A hand fix is allowed only as a stopgap, labeled and logged as one.
     4. Once the doc change is approved and applied, undo the hand fix, or use a scratch copy. Rerun the changed rule on the original input and confirm that it reproduces the fix. If it does not, the doc change is not done.
     5. The [hand fix recipe](#recipe-hand-fix) gives the log fields and the proof file.
+  - **Fix confirmation:** When a change to the doc or process is meant to fix a concrete defect (a named stream, time, output or failing case from the owner or a run):
+    1. Re-run or re-measure that case under the new process.
+    2. Confirm the result shows the defect is gone, and record the evidence (paths, times, before and after).
+    3. Landing the doc change alone is not confirmation. The [fix-confirm](#triggers) trigger fires when the agent is about to treat such a fix as done.
 
 <details>
 <summary>Recipe</summary>
@@ -375,6 +380,7 @@ Edit checks for what a commit must prove before it is pushed, and what it leaves
 - Check regression testing: paragraph-too-long, sentence-chains-too-much and subject-far-from-verb stay off ordinary domain Scripted check until the domain doc is clean for them; the planted-defect runner turns them on with `PLANTED_DEFECT_STRICT=1`. Similarity-backed grading accepts the partner line and a one-line offset, and reword keeps enough overlap to shortlist (Lai, 2026-12-15 21:35 PT).
 - The length limits check now flags a paragraph, bullet or numbered step over 4 sentences or over 80 words, and it counts a sentence over 50 words anywhere in the prose, not only in numbered steps. The direct prose check now says that one paragraph covers one idea. The subject-first check now flags a sentence that chains more than 3 items or clauses, and a clause with more than 8 words between the head of its subject and its main verb (Lai, 2026-12-15 05:01 PT). The new findings are paragraph too long, sentence chains too much and subject far from verb. Each has a planted defect under the scripted check and a unit test.
 - Missed check, length limits check: the Missed check bullet ran to about 20 sentences, and no judgment pass flagged it. Cause: no paragraph limit existed, an edit pass read only changed lines, the bullet grew one clause at a time and each addition passed on its own, and the same agent wrote it and reviewed it. Scriptable: yes. The new paragraph limit flags it. The bullet is now a short intro, a fix order, numbered steps for missed checks and numbered steps for hand fixes.
+- Added the fix-confirm trigger and Fix confirmation under Missed check: a process or doc fix for a concrete defect is not done until that case is re-measured and the evidence recorded; landing the doc alone is not confirmation (per Lai, 2026-12-16).
 - The Missed check now says that "be more careful" is never a fix, and it ranks fixes as Toyota's mistake-proofing (poka-yoke) does: first a change that makes the mistake impossible, then a script that catches it, then a judgment check. A fix that only detects says why prevention was not possible, and that reason is a criteria change. The hand fix log gains the field fix_level, with the values prevent, detect and judgment (Lai, 2026-12-15 05:11 PT).
 - The headings check now flags a heading of two or more content words that shares only a minority of them with its section's opening when every shared word is a capitalized label mid-sentence, and the similarity check now compares the front matter description, so a body copy of it is found (Lai, 2026-12-15 04:58 PT). The same planted-defect runs then missed two more plants, which are fixed here: the headings check now treats two headings that differ only by a final "s", such as "Edit proces" beside "Edit process", as a collision, and the consistency check now flags a short sentence copied with one number changed.
 - Every edit check lost its "Runs when:" line, so the Triggers table is the only record of which events run which checks. The missing-trigger, unknown-trigger and trigger-index-drift findings became one finding, trigger table mismatch: every edit check appears in at least one row of the table, and every check a row names matches an edit check (Lai, 2026-12-15 04:43 PT).
