@@ -10,7 +10,7 @@ has a real cost: a high suppression or false-positive share, fix verdicts mostly
 import argparse, collections, json, re, sys
 
 # Older review-log lines name the checks by their earlier names; count them under the current name.
-LEGACY = {"Check pass": "Scripted check", "Similarity pass": "Similarity check", "Reader pass": "Reader check", "Direct prose pass": "Direct prose check",
+LEGACY = {"Check pass": "Scripted check", "Similarity pass": "Redundancy check", "Similarity check": "Redundancy check", "Reader pass": "Reader check", "Direct prose pass": "Direct prose check",
           "Pronoun rule": "Pronoun check", "Subject-first rule": "Subject-first check", "Redundancy pass": "Redundancy check", "Single-home pass": "Redundancy check",
           "Sentence necessity pass": "Redundancy check", "Consistency pass": "Consistency check", "Headings": "Headings check", "Heading fit pass": "Headings check",
           "Heading collision pass": "Headings check", "Glossary pass": "Define every term", "Merge-first pass": "Merge-first check", "Missed check rule": "Missed check",

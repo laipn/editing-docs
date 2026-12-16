@@ -1,4 +1,4 @@
-import importlib.util, json, os, subprocess, sys, tempfile, unittest
+import importlib.util, os, sys, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from passlib import sections
@@ -8,7 +8,6 @@ def load(name, path):
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
 
 PA = load("pass_assist", "pass-assist.py")
-SS = load("sentence_similarity", "sentence-similarity.py")
 
 FILL = ["Rules for how a sentence reads: its length, its subject, its words and its names. A rule with a check names the finding the check gives.",
         "",
@@ -32,38 +31,30 @@ class HeadingFit(unittest.TestCase):
                           "The editor checks the result and keeps it when the cuts are right and nothing else changed in the timeline."])
         self.assertEqual(PA.f_heading_fit(sections(text)), [])
 
-FRONT = "\n".join(["---", "name: edit-skill",
-    "description: Trigger every-edit, new-check, correction, hand-fix, full-review, before-push, missed-check, criteria-change and self-update. Load this skill when you edit a doc.",
-    "triggers: [every-edit, new-check, correction, hand-fix, full-review, before-push]", "---", "", "# Edit skill", ""])
 
-class FrontMatter(unittest.TestCase):
-    def parse(self, text):
-        d = tempfile.mkdtemp(); p = os.path.join(d, "DOC.md")
-        open(p, "w", encoding="utf-8").write(text)
-        return SS.parse_doc(p, "DOC.md")[0]
+class CrossDupe(unittest.TestCase):
+    def test_reworded_copy_in_another_section_is_flagged(self):
+        text = "\n".join([
+            "# Doc", "",
+            "## First", "",
+            "The agent reads the source file and writes a short summary of every section it finds.",
+            "",
+            "## Second", "",
+            "The agent reads the source file and writes a short summary of every section it finds.",
+        ])
+        secs = sections(text)
+        hits = {r["line"] for r in PA.f_cross_dupe(PA.prose_lines(text), secs)}
+        self.assertTrue({5, 9} <= hits)
 
-    def test_description_is_read_without_its_key(self):
-        ss = self.parse(FRONT + "## Body\n\nSome body text that is long enough to count as a sentence here.\n")
-        fm = [s for s in ss if s["line"] == 3]
-        self.assertTrue(fm and fm[0]["text"].startswith("Trigger every-edit"))
-
-    def test_triggers_list_is_left_out(self):
-        ss = self.parse(FRONT + "## Body\n\nSome body text that is long enough to count as a sentence here.\n")
-        self.assertFalse([s for s in ss if s["line"] == 4])
-
-    def test_body_copy_of_description_is_a_candidate(self):
-        d = tempfile.mkdtemp(); p = os.path.join(d, "DOC.md"); out = os.path.join(d, "sim.json")
-        body = "## Body\n\nSome body text that is long enough to count as a sentence here.\n\n## More\n\n- description: Trigger every-edit, new-check, correction, hand-fix, full-review, before-push, missed-check, criteria-change and self-update.\n"
-        open(p, "w", encoding="utf-8").write(FRONT + body)
-        subprocess.run([sys.executable, os.path.join(HERE, "sentence-similarity.py"), p, "--no-semantic", "--json", out, "--md", os.path.join(d, "sim.md")], capture_output=True, text=True)
-        data = json.load(open(out))
-        pairs = data.get("pairs", [])
-        S = data.get("sentences", [])
-        def ln(x):
-            return S[x]["line"] if isinstance(x, int) else x["line"]
-        lines = {tuple(sorted((ln(q["a"]), ln(q["b"])))) for q in pairs}
-        copy_line = (FRONT + body).split("\n").index("- description: Trigger every-edit, new-check, correction, hand-fix, full-review, before-push, missed-check, criteria-change and self-update.") + 1
-        self.assertIn((3, copy_line), lines)
+    def test_same_section_restate_is_left_to_necessity(self):
+        text = "\n".join([
+            "# Doc", "",
+            "## Only", "",
+            "The agent reads the source file and writes a short summary of every section it finds.",
+            "The agent reads the source file and writes a short summary of every section it finds.",
+        ])
+        secs = sections(text)
+        self.assertEqual(PA.f_cross_dupe(PA.prose_lines(text), secs), [])
 
 
 class MoreMisses(unittest.TestCase):

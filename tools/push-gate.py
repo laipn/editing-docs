@@ -8,12 +8,11 @@ It refuses (exit 1, one "REFUSED:" line for each reason) unless, for the doc tex
   1. every scripted pass of the doc's push gate recipe has a proof file whose SHA-256 is that text's, written by
      run-passes.py, with the tool's hash equal to the tool file given with --tool-path;
   2. the check proof shows no findings, and no baseline of accepted findings exists (the recipe and the proof folder name none);
-  3. the similarity proof has a meaning score and did not fail;
-  4. every judgment pass named in the commit message has a notes file for this text that covers every section in
+  3. every judgment pass named in the commit message has a notes file for this text that covers every section in
      its scope (the touched sections, or every section on a full review);
-  5. on a full review, the planted-defect proof (with a clean hand fix gate selftest) is for this text and shows no miss;
+  4. on a full review, the planted-defect proof (with a clean hand fix gate selftest) is for this text and shows no miss;
      with --decisions FILE, no hand fix in that log lacks a root-cause rule, or is verified without a rerun proof (hand-fix-check.py);
-  6. the commit message has one "Edit checks:" line that names only edit checks: a pass of the recipe, or an edit check
+  5. the commit message has one "Edit checks:" line that names only edit checks: a pass of the recipe, or an edit check
      the doc or edit-skill defines (an anchored bold entry with an "Enforced by:" sentence), spelled as the
      doc spells it, and names every pass the commit's tier requires. Any other text there fails the gate. A named edit
      check outside the recipe needs a notes file only when its enforcer has a judgment part.
@@ -125,9 +124,6 @@ def main():
             if p.get("findings") != 0: bad.append("check.py gave %s findings, not 0" % p.get("findings"))
             if p.get("findings_line") != 0: bad.append("check.py did not end with '0 findings not suppressed'")
             if any(f for f in (os.listdir(pdir) if os.path.isdir(pdir) else []) if re.search(r"baseline|accepted", f, re.I)): bad.append("a baseline file is in the proof folder; a baseline is not accepted")
-        if n == "Similarity check":
-            if not p.get("meaning_score"): bad.append("the similarity run has no meaning score")
-            if p.get("clusters") is None: bad.append("the similarity proof has no cluster count")
     # notes files
     secs = [s["key"] for s in sections(text)]; scope = secs if tier == "full review" else touched(text, base_text)
     N = {}

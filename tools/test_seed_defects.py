@@ -39,7 +39,7 @@ class AnyDoc(unittest.TestCase):
             r, key, scratch = plant(PROSE, seed)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIsNotNone(scratch)
-            self.assertGreaterEqual(len(key["plants"]), 20)
+            self.assertGreaterEqual(len(key["plants"]), 18)
 
     def test_check_all_on_plain_doc(self):
         r, key, scratch = plant(PROSE, "5", check_all=True)
@@ -79,12 +79,12 @@ class RewordAndGrade(unittest.TestCase):
         import importlib.util
         spec = importlib.util.spec_from_file_location("seed_defects", SEED)
         sd = importlib.util.module_from_spec(spec); spec.loader.exec_module(sd)
-        plant = {"line": 40, "span": 1, "partner_line": 12, "pass": "Similarity check", "type": "reworded-duplicate"}
-        self.assertTrue(sd._finding_hit(plant, {12}, "Similarity check"))
-        self.assertTrue(sd._finding_hit(plant, {41}, "Similarity check"))
+        plant = {"line": 40, "span": 1, "partner_line": 12, "pass": "Redundancy check", "type": "reworded-duplicate"}
+        self.assertTrue(sd._finding_hit(plant, {12}, "Redundancy check"))
+        self.assertTrue(sd._finding_hit(plant, {41}, "Redundancy check"))
         self.assertTrue(sd._finding_hit(plant, {40}, "Merge-first check"))
         self.assertFalse(sd._finding_hit(plant, {12}, "Consistency check"))
-        self.assertFalse(sd._finding_hit(plant, {99}, "Similarity check"))
+        self.assertFalse(sd._finding_hit(plant, {99}, "Redundancy check"))
 
 if __name__ == "__main__":
     unittest.main()

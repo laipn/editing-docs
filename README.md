@@ -9,7 +9,7 @@ It is for anyone who keeps long instruction docs for agents, such as a `SKILL.md
 - `SKILL.md`: the skill. Its description is a short line that agents see on every turn, and its body holds the edit checks.
 - `triggers.md`: the triggers of the repository, in the table format of [agent-trigger](https://github.com/laipn/agent-trigger).
 - `AGENTS.md`: instructions for an agent working on this repository, and `CLAUDE.md`, which points Claude Code to it.
-- `tools/`: the checker (`check.py` and its library `editcheck.py`), the push gate and its checks, the planted-defect check, the similarity tool, the self-update tool and the tests.
+- `tools/`: the checker (`check.py` and its library `editcheck.py`), the push gate and its checks, the planted-defect check, the self-update tool and the tests.
 - `hooks/pre-commit`: a git hook that runs the checks and the tests.
 - `.github/workflows/ci.yml`: the continuous integration workflow. It runs the same checks on every push.
 
@@ -26,7 +26,7 @@ Copy or clone the repository into the folder your agent reads skills from, under
 git clone https://github.com/laipn/edit-skill.git ~/.claude/skills/edit-skill
 ```
 
-The tools need Python 3 and nothing else, except the similarity tool, which needs its sentence-embedding packages for the meaning score.
+The tools need Python 3 and nothing else.
 
 ## Binding a domain doc
 

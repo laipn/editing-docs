@@ -21,7 +21,6 @@ PA = importlib.util.module_from_spec(_s); _s.loader.exec_module(PA)
 
 CATALOG = {  # pass -> defect types
  "Scripted check": ["long-sentence", "may-word", "hedge-word", "redundant-link", "bare-this", "nested-parentheses", "spelled-duration", "long-paragraph", "chained-sentence", "far-subject", "missing-enforcer", "unknown-enforcer", "judgment-mechanical", "trigger-unlisted", "trigger-unknown-check"],
- "Similarity check": ["reworded-duplicate"],
  "Consistency check": ["conflicting-number"],
  "Reader check": ["missing-input"],
  "Pronoun check": ["bare-pronoun"],
@@ -37,11 +36,11 @@ CATALOG = {  # pass -> defect types
 MERGED = {"Single-home pass": "Redundancy check", "Sentence necessity pass": "Redundancy check", "Heading fit pass": "Headings check", "Heading collision pass": "Headings check", "Glossary pass": "Define every term"}
 SY = ['quill','vex','zorb','mar','pel','drun','kyl','fen','tov','bral']
 SOFT = []
-# Keep synonym replacements short so a reworded plant stays above the Similarity lex bar (0.60).
+# Keep synonym replacements short so a reworded plant stays above the lexical shortlist bar.
 SYN = {"always": "still", "never": "not", "make": "build", "makes": "builds", "keep": "hold", "keeps": "holds", "only": "just", "each": "every", "when": "once", "until": "till", "stretch": "span", "add": "append", "write": "record", "use": "apply", "before": "prior", "after": "later", "whole": "full", "start": "begin", "end": "finish", "show": "display", "pick": "choose", "picks": "chooses", "drop": "omit", "so": "thus", "with": "via", "because": "since", "need": "require", "needs": "requires"}
-# Finders that read Similarity output: a hit on the source (partner) line counts too.
-PARTNER_HIT_PASSES = {"Similarity check", "Redundancy check", "Merge-first check", "Single-home pass"}
-REWORD_MIN_LEX = 0.85  # stay well above Similarity's lex threshold (0.60) so plants still shortlist on a large doc
+# Finders that shortlist reworded duplicates: a hit on the source (partner) line counts too.
+PARTNER_HIT_PASSES = {"Redundancy check", "Merge-first check", "Single-home pass"}
+REWORD_MIN_LEX = 0.85  # stay well above pass-assist's cross-section overlap bar so plants still shortlist
 
 def _lex_overlap(a, b):
     ta = set(re.findall(r"[a-z0-9]+", a.lower()))
@@ -51,10 +50,9 @@ def _lex_overlap(a, b):
     return len(ta & tb) / float(len(ta | tb))
 
 def reword(s):
-    """Paraphrase s enough to differ, but keep lexical overlap high for Similarity's shortlist.
+    """Paraphrase s enough to differ, but keep lexical overlap high for the cross-section shortlist.
 
-    On a large doc Similarity keeps only the top --max-pairs by score. Plants must stay near
-    the source (one or two short synonym swaps) so they still rank when embeddings are off.
+    Plants must stay near the source (one or two short synonym swaps) so pass-assist still flags them.
     """
     def swap_n(src, n):
         out = []; left = n
@@ -239,7 +237,7 @@ def plant(a):
                         if cand_txt != s0 and _lex_overlap(s0, cand_txt) >= REWORD_MIN_LEX:
                             txt = cand_txt; break
                         s0 = None
-                    if not txt: skip(name, ty, "the doc has no sentence in another section that can be copied and reworded above the Similarity bar")
+                    if not txt: skip(name, ty, "the doc has no sentence in another section that can be copied and reworded above the lexical shortlist bar")
                     extra = {"partner": m}; used.add(m)
                 elif ty == "restating-sentence":
                     s0 = sentence_from(t) or None
@@ -301,9 +299,6 @@ def plant(a):
     json.dump({"seed": a.seed, "plants": plants, "for_checks": sorted(chosen) if chosen is not None else None}, open(os.path.join(a.work, ".key", "answers.json"), "w"), indent=1)
     print("planted", len(plants), "defects in", os.path.join(a.work, "scratch.md"), ("for " + ", ".join(sorted(chosen))) if chosen is not None else "for every check")
 
-NEEDS_SIMILARITY = {"Similarity check", "Redundancy check", "Merge-first check"}  # finders that read the similarity output
-
-
 def only_checks(a):
     """The checks named by --for-check, or None when every check is planted (a full review)."""
     names = [x.strip() for x in (getattr(a, "for_check", None) or []) for x in x.split(",") if x.strip()]
@@ -319,7 +314,7 @@ def only_checks(a):
 
 
 def _finding_hit(plant, lines, name):
-    """True when a finder reported the plant line (±1) or, for Similarity-backed passes, the partner line (±1)."""
+    """True when a finder reported the plant line (±1) or, for reworded-duplicate passes, the partner line (±1)."""
     span = max(1, plant.get("span") or 1)
     plant_line = plant["line"]
     for x in lines:

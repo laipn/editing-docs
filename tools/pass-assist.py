@@ -83,20 +83,6 @@ def coined_terms(text):
             seen.add(term.lower()); res.append({"line": n, "why": 'undefined name "' + term + '"'})
     return res
 
-def f_sim(text, a, single_home):
-    if not a.sim: return None
-    d = json.load(open(a.sim, encoding="utf-8")); A = d["all_sentences"]; S = d["sentences"]; res = []
-    # pairs and clusters index the scored sentences ("sentences"); spans index every sentence ("all_sentences")
-    for p in d["pairs"]:
-        if single_home and p.get("same_section"): continue
-        for k in ("a", "b"): res.append({"line": S[p[k]]["line"], "why": "similar pair %.2f" % p["combined"]})
-    for c in d["clusters"]:
-        for m in c["members"]: res.append({"line": S[m]["line"], "why": "cluster of %d" % c["size"]})
-    for sp in d.get("spans", []):
-        for g in range(sp["a0"], sp["a1"] + 1): res.append({"line": A[g]["line"], "why": "repeated passage"})
-        for g in range(sp["b0"], sp["b1"] + 1): res.append({"line": A[g]["line"], "why": "repeated passage"})
-    return res
-
 def f_necessity(pl, secs):
     res = []; by = collections.defaultdict(list)
     for n, t, _ in pl:
@@ -111,6 +97,31 @@ def f_necessity(pl, secs):
                 cj = content(items[j][1])
                 if len(cj) >= 5 and len(ci & cj) / len(ci | cj) >= 0.7 and items[i][1] != items[j][1]:
                     res.append({"line": items[j][0], "why": "restates the sentence at line %d" % items[i][0]})
+    return res
+
+def f_cross_dupe(pl, secs, threshold=0.7):
+    """Cross-section near-duplicates by content-word overlap.
+
+    Cheap stand-in for the retired Similarity shortlist: flags candidates only.
+    Same-section restates stay with f_necessity.
+    """
+    items = []
+    for n, t, _ in pl:
+        sec = section_of_line(secs, n)
+        for s in sentences(t):
+            c = content(s)
+            if len(c) >= 5:
+                items.append((n, s, c, sec))
+    res = []
+    for i in range(len(items)):
+        ni, _si, ci, seci = items[i]
+        for j in range(i + 1, len(items)):
+            nj, _sj, cj, secj = items[j]
+            if seci == secj:
+                continue
+            if len(ci & cj) / len(ci | cj) >= threshold:
+                res.append({"line": nj, "why": "near-duplicate of line %d in another section" % ni})
+                res.append({"line": ni, "why": "near-duplicate of line %d in another section" % nj})
     return res
 
 def pa_numbers_equal(a, b): return numbers(a) == numbers(b)
@@ -249,8 +260,7 @@ def run(a, only=None):
     P = {
      "Scripted check": lambda: f_check(text, a, "check"),
      "Glossary pass": lambda: f_check(text, a, "glossary"),
-     "Similarity check": lambda: f_sim(text, a, False),
-     "Single-home pass": lambda: f_sim(text, a, True),
+     "Single-home pass": lambda: f_cross_dupe(pl, secs),
      "Sentence necessity pass": lambda: f_necessity(pl, secs),
      "Consistency check": lambda: f_consistency(pl),
      "Reader check": lambda: f_reader(text),
@@ -260,10 +270,10 @@ def run(a, only=None):
      "Subject-first check": lambda: f_subject_first(pl),
      "Direct prose check": lambda: f_direct(text, pl),
      # merged passes (edit-skill, 2026-12-15): the finders of the passes each one replaced
-     "Redundancy check": lambda: (f_sim(text, a, True) or []) + (f_necessity(pl, secs) or []) if f_sim(text, a, True) is not None else None,
+     "Redundancy check": lambda: (f_cross_dupe(pl, secs) or []) + (f_necessity(pl, secs) or []),
      "Headings check": lambda: (f_heading_collision(text, secs) or []) + (f_heading_fit(secs) or []),
      "Define every term": lambda: f_check(text, a, "glossary"),
-     "Merge-first check": lambda: f_sim(text, a, True),
+     "Merge-first check": lambda: f_cross_dupe(pl, secs),
      "Anchor renames check": lambda: f_alias(text),
     }
     ALIASES = {"Single-home pass": "Redundancy check", "Sentence necessity pass": "Redundancy check", "Heading fit pass": "Headings check", "Heading collision pass": "Headings check", "Glossary pass": "Define every term"}
@@ -275,11 +285,11 @@ def run(a, only=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--doc", required=True); ap.add_argument("--out", required=True); ap.add_argument("--passes")
-    ap.add_argument("--check"); ap.add_argument("--sim")
+    ap.add_argument("--check"); ap.add_argument("--sim", help="ignored; kept for older callers")
     a = ap.parse_args()
     only = [x.strip() for x in a.passes.split(",")] if a.passes else None
     res = run(a, only)
     json.dump(res, open(a.out, "w"), indent=1)
-    print({k: (len(v) if v is not None else "skipped (no --sim)") for k, v in res.items()})
+    print({k: (len(v) if v is not None else "skipped") for k, v in res.items()})
 
 if __name__ == "__main__": main()

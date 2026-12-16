@@ -10,7 +10,7 @@ spec = importlib.util.spec_from_file_location("push_gate", os.path.join(HERE, "p
 pg = importlib.util.module_from_spec(spec); spec.loader.exec_module(pg)
 
 SKILL = lf(os.path.join(REPO, "SKILL.md"))
-BASE = ["Scripted check", "Similarity check", "Reader check", "Direct prose check", "Redundancy check", "Pronoun check", "Subject-first check", "Define every term", "Headings check", "Consistency check", "Merge-first check"]
+BASE = ["Scripted check", "Reader check", "Direct prose check", "Redundancy check", "Pronoun check", "Subject-first check", "Define every term", "Headings check", "Consistency check", "Merge-first check"]
 
 def tool_sha(name):
     import hashlib
@@ -55,8 +55,6 @@ class Gate(unittest.TestCase):
         now = "2026-12-15T00:00:00-08:00"
         json.dump({"pass": "Scripted check", "doc_sha256": h, "tool": "check.py", "tool_sha256": tool_sha("check.py"), "exit_code": 0,
                    "findings": 0, "findings_line": 0, "ran_at": now}, open(os.path.join(pdir, "scripted-check.json"), "w"))
-        json.dump({"pass": "Similarity check", "doc_sha256": h, "tool": "sentence-similarity.py", "tool_sha256": tool_sha("sentence-similarity.py"),
-                   "exit_code": 0, "meaning_score": True, "clusters": 0, "ran_at": now}, open(os.path.join(pdir, "similarity-check.json"), "w"))
         keys = [s["key"] for s in __import__("passlib").sections(doc_text)]
         for n in sorted(set(list(notes) + [x for x in named if x != "Sample check"])):
             json.dump({"pass": n, "doc_sha256": h, "scope": "touched", "ran_at": now,
@@ -65,12 +63,12 @@ class Gate(unittest.TestCase):
         msg = os.path.join(self.d, "msg.txt")
         open(msg, "w", encoding="utf-8").write("Full review: test\n\nEdit checks: " + ", ".join(named) + "\n")
         json.dump({"doc_sha256": h, "ok": True, "hard_misses": 0, "hand_fix_selftest": {"planted": 2, "caught": 2, "missed": 0, "false_positives": 0},
-                   "per_pass": {n: {"planted": 2, "caught": 2} for n in ["Scripted check", "Similarity check", "Reader check", "Direct prose check", "Pronoun check", "Subject-first check",
+                   "per_pass": {n: {"planted": 2, "caught": 2} for n in ["Scripted check", "Reader check", "Direct prose check", "Pronoun check", "Subject-first check",
                                                                         "Redundancy check", "Define every term", "Headings check", "Consistency check", "Merge-first check"]},
                    "ran_at": now}, open(os.path.join(pdir, "defect-test.json"), "w"))
         r = subprocess.run([sys.executable, os.path.join(repo, "tools", "push-gate.py"), "--doc", doc, "--message-file", msg, "--repo", repo,
-                            "--doc-in-repo", "SKILL.md", "--base", os.path.join(REPO, "SKILL.md"), "--tool-path", os.path.join(HERE, "check.py"),
-                            "--tool-path", os.path.join(HERE, "sentence-similarity.py")], capture_output=True, text=True, encoding="utf-8")
+                            "--doc-in-repo", "SKILL.md", "--base", os.path.join(REPO, "SKILL.md"), "--tool-path", os.path.join(HERE, "check.py")],
+                           capture_output=True, text=True, encoding="utf-8")
         return r.returncode, r.stdout
 
     def test_base_line_passes(self):
