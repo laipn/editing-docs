@@ -65,5 +65,26 @@ class AnyDoc(unittest.TestCase):
         kinds = {p["type"] for p in key["plants"] if p["pass"] == "Headings check"}
         self.assertTrue(kinds, "no heading plant on a doc whose headings are level 2")
 
+class RewordAndGrade(unittest.TestCase):
+    def test_reword_stays_above_lex_bar(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("seed_defects", SEED)
+        sd = importlib.util.module_from_spec(spec); spec.loader.exec_module(sd)
+        src = "The agent reads the source file and writes a short summary of every section it finds."
+        out = sd.reword(src)
+        self.assertNotEqual(out, src)
+        self.assertGreaterEqual(sd._lex_overlap(src, out), sd.REWORD_MIN_LEX)
+
+    def test_grade_counts_partner_and_adjacent_line(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("seed_defects", SEED)
+        sd = importlib.util.module_from_spec(spec); spec.loader.exec_module(sd)
+        plant = {"line": 40, "span": 1, "partner_line": 12, "pass": "Similarity check", "type": "reworded-duplicate"}
+        self.assertTrue(sd._finding_hit(plant, {12}, "Similarity check"))
+        self.assertTrue(sd._finding_hit(plant, {41}, "Similarity check"))
+        self.assertTrue(sd._finding_hit(plant, {40}, "Merge-first check"))
+        self.assertFalse(sd._finding_hit(plant, {12}, "Consistency check"))
+        self.assertFalse(sd._finding_hit(plant, {99}, "Similarity check"))
+
 if __name__ == "__main__":
     unittest.main()

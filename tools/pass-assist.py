@@ -43,7 +43,10 @@ def content(s): return {w for w in re.findall(r"[a-z][a-z\-]{2,}", s.lower()) if
 def numbers(s): return sorted(re.findall(r"\d+(?:\.\d+)?", s))
 
 def f_check(text, a, mode):
-    rc = subprocess.run([sys.executable, a.check, a.doc], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    # Ask the domain checker for subject-first / prose-limit findings too when it supports
+    # PLANTED_DEFECT_STRICT (stream-build gates those until BUILD prose is cleaned).
+    env = os.environ.copy(); env["PLANTED_DEFECT_STRICT"] = "1"
+    rc = subprocess.run([sys.executable, a.check, a.doc], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env).stdout
     res = []; L = text.split("\n")
     for l in rc.splitlines():
         m = re.match(r"finding: ([^:]+): line (\d+)", l)

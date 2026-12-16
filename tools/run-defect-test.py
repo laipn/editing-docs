@@ -29,7 +29,11 @@ def main():
     chosen = SD.only_checks(a)
     need_sim = chosen is None or bool(chosen & SD.NEEDS_SIMILARITY)
     if need_sim:
-        r = run(os.path.join(H, "sentence-similarity.py"), scratch, "--json", sim, "--md", sm); print("similarity exit", r.returncode)
+        # Raise the pair cap: a large domain doc has many exact duplicates that fill the
+        # default 120 shortlist and crowd out planted reworded-duplicates (especially when
+        # embeddings are unavailable and only lexical scores rank pairs).
+        r = run(os.path.join(H, "sentence-similarity.py"), scratch, "--json", sim, "--md", sm, "--max-pairs", "800")
+        print("similarity exit", r.returncode, (r.stderr or "")[-400:])
     else:
         print("similarity skipped: none of", ", ".join(sorted(chosen)), "reads the similarity output")
     sim_arg = ["--sim", sim] if os.path.exists(sim) else []

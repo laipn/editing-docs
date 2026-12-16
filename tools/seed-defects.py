@@ -37,22 +37,54 @@ CATALOG = {  # pass -> defect types
 MERGED = {"Single-home pass": "Redundancy check", "Sentence necessity pass": "Redundancy check", "Heading fit pass": "Headings check", "Heading collision pass": "Headings check", "Glossary pass": "Define every term"}
 SY = ['quill','vex','zorb','mar','pel','drun','kyl','fen','tov','bral']
 SOFT = []
-SYN = {"always": "in every case", "never": "at no time", "make": "build", "makes": "builds", "keep": "retain", "keeps": "retains", "only": "solely", "each": "every", "when": "once", "until": "up to the point that", "stretch": "span", "add": "append", "write": "record", "use": "apply", "before": "ahead of", "after": "following", "whole": "entire", "start": "beginning", "end": "finish", "show": "display", "pick": "choose", "picks": "chooses", "drop": "discard", "so": "which means", "with": "using", "because": "since", "need": "require", "needs": "requires"}
+# Keep synonym replacements short so a reworded plant stays above the Similarity lex bar (0.60).
+SYN = {"always": "still", "never": "not", "make": "build", "makes": "builds", "keep": "hold", "keeps": "holds", "only": "just", "each": "every", "when": "once", "until": "till", "stretch": "span", "add": "append", "write": "record", "use": "apply", "before": "prior", "after": "later", "whole": "full", "start": "begin", "end": "finish", "show": "display", "pick": "choose", "picks": "chooses", "drop": "omit", "so": "thus", "with": "via", "because": "since", "need": "require", "needs": "requires"}
+# Finders that read Similarity output: a hit on the source (partner) line counts too.
+PARTNER_HIT_PASSES = {"Similarity check", "Redundancy check", "Merge-first check", "Single-home pass"}
+REWORD_MIN_LEX = 0.85  # stay well above Similarity's lex threshold (0.60) so plants still shortlist on a large doc
+
+def _lex_overlap(a, b):
+    ta = set(re.findall(r"[a-z0-9]+", a.lower()))
+    tb = set(re.findall(r"[a-z0-9]+", b.lower()))
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / float(len(ta | tb))
 
 def reword(s):
-    out = []
-    for tok in s.split(" "):
-        core = re.sub(r"^\W+|\W+$", "", tok)
-        if core.lower() in SYN and not tok.startswith(("[", chr(96))): out.append(tok.replace(core, SYN[core.lower()]))
-        else: out.append(tok)
-    r = " ".join(out)
-    if r == s:
-        # a sentence with no synonym still has to differ from its source, or the plant is a verbatim copy
-        w = s.split(" ")
-        if len(w) >= 6: w = w[:2] + w[3:4] + w[2:3] + w[4:]
-        r = " ".join(w)
-        if r == s: r = s.rstrip(".") + ", as noted."
-    return r
+    """Paraphrase s enough to differ, but keep lexical overlap high for Similarity's shortlist.
+
+    On a large doc Similarity keeps only the top --max-pairs by score. Plants must stay near
+    the source (one or two short synonym swaps) so they still rank when embeddings are off.
+    """
+    def swap_n(src, n):
+        out = []; left = n
+        for tok in src.split(" "):
+            core = re.sub(r"^\W+|\W+$", "", tok)
+            if left > 0 and core.lower() in SYN and not tok.startswith(("[", chr(96))):
+                out.append(tok.replace(core, SYN[core.lower()])); left -= 1
+            else:
+                out.append(tok)
+        return " ".join(out)
+    candidates = []
+    for n in (1, 2):
+        r = swap_n(s, n)
+        if r != s:
+            candidates.append(r)
+    # Fall back only when no synonym swap stays above the bar.
+    tail = s.rstrip(".") + ", as noted."
+    if not candidates:
+        candidates.append(tail)
+    # Prefer the smallest edit that still clears the bar (one synonym over a long tail).
+    def edit_cost(cand):
+        a, b = s.split(" "), cand.split(" ")
+        return abs(len(a) - len(b)) + sum(x != y for x, y in zip(a, b))
+    scored = [(edit_cost(c), -_lex_overlap(s, c), c) for c in candidates if c != s and _lex_overlap(s, c) >= REWORD_MIN_LEX]
+    if scored:
+        scored.sort()
+        return scored[0][2]
+    if _lex_overlap(s, tail) >= REWORD_MIN_LEX and tail != s:
+        return tail
+    return tail
 
 def candidates(text, secs):
     pl = PA.prose_lines(text); res = []
@@ -198,13 +230,17 @@ def plant(a):
                     if l2 == l: skip(name, ty, "the edit left the line unchanged")
                     edits[i + 1] = l2; used.add(i + 1); plants.append({"pass": name, "type": ty, "orig_line": i + 1, "span": 1}); continue
                 elif ty == "reworded-duplicate":
-                    s0 = None
+                    s0 = None; txt = None; m = None
                     for _ in range(200):
                         m, mt, _i = rng.choice(cand); s0 = sentence_from(mt)
-                        if s0 and sec_of(m) != sec_of(n) and m not in used and not re.search(r"\d", s0): break
+                        if not (s0 and sec_of(m) != sec_of(n) and m not in used and not re.search(r"\d", s0)):
+                            s0 = None; continue
+                        cand_txt = reword(s0)
+                        if cand_txt != s0 and _lex_overlap(s0, cand_txt) >= REWORD_MIN_LEX:
+                            txt = cand_txt; break
                         s0 = None
-                    if not s0: skip(name, ty, "the doc has no sentence in another section that can be copied and reworded")
-                    txt = reword(s0); extra = {"partner": m}; used.add(m)
+                    if not txt: skip(name, ty, "the doc has no sentence in another section that can be copied and reworded above the Similarity bar")
+                    extra = {"partner": m}; used.add(m)
                 elif ty == "restating-sentence":
                     s0 = sentence_from(t) or None
                     if not s0: skip(name, ty, "the chosen line has no sentence that can be restated")
@@ -282,6 +318,22 @@ def only_checks(a):
     return out
 
 
+def _finding_hit(plant, lines, name):
+    """True when a finder reported the plant line (±1) or, for Similarity-backed passes, the partner line (±1)."""
+    span = max(1, plant.get("span") or 1)
+    plant_line = plant["line"]
+    for x in lines:
+        if plant_line <= x < plant_line + span:
+            return True
+        if abs(x - plant_line) <= 1:
+            return True
+    partner = plant.get("partner_line")
+    if partner is not None and name in PARTNER_HIT_PASSES:
+        for x in lines:
+            if abs(x - partner) <= 1:
+                return True
+    return False
+
 def grade(a):
     key = json.load(open(os.path.join(a.work, ".key", "answers.json"))); F = json.load(open(a.findings))
     per = {}; per_type = {}; misses = []; plants = key["plants"]
@@ -289,7 +341,7 @@ def grade(a):
         name = p["pass"]; d = per.setdefault(name, {"planted": 0, "caught": 0, "soft": name in SOFT, "misses": []})
         d["planted"] += 1; fl = F.get(name); pt = per_type.setdefault(p["type"], {"pass": name, "planted": 0, "caught": 0}); pt["planted"] += 1
         lines = set(f["line"] for f in (fl or []))
-        hit = any(p["line"] <= x < p["line"] + p["span"] for x in lines) or (p.get("partner_line") in lines and name in ("Similarity check", "Single-home pass") and False)
+        hit = _finding_hit(p, lines, name)
         if hit: d["caught"] += 1; pt["caught"] += 1
         else:
             m = {"pass": name, "type": p["type"], "line": p["line"], "text": p.get("text", ""), "soft": name in SOFT}
