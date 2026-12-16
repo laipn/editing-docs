@@ -102,5 +102,87 @@ class Gate(unittest.TestCase):
         code, out = self.gate(BASE + ["Sample check"], doc_text=text, notes=["Sample check"])
         self.assertEqual(code, 0, out)
 
+class Cadence(unittest.TestCase):
+    """The tier the gate picks from the cadence line: a percentage of changed lines, or the older day and commit counts."""
+    EVERY = ["Scripted check", "Reader check", "Direct prose check"]
+
+    def build(self, cadence, edits, age_days=3.0, full_review=True):
+        d = tempfile.mkdtemp(prefix="push-gate-cadence-"); self.addCleanup(shutil.rmtree, d, True)
+        repo = os.path.join(d, "repo"); os.makedirs(os.path.join(repo, "tools"))
+        for f in ("push-gate.py", "passlib.py"): shutil.copy(os.path.join(HERE, f), os.path.join(repo, "tools", f))
+        text = SKILL.replace("  - Full review cadence: 20% changed lines.", "  - Full review cadence: " + cadence, 1)
+        self.assertIn("Full review cadence: " + cadence, text)
+        doc = os.path.join(repo, "SKILL.md")
+        def g(*a, env=None):
+            e = dict(os.environ, **(env or {}))
+            subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True, env=e)
+        g("init", "-q"); g("config", "user.email", "t@example.com"); g("config", "user.name", "t")
+        open(doc, "w", encoding="utf-8", newline="\n").write(text)
+        g("add", "SKILL.md")
+        old = "2000-01-01T00:00:00"
+        import datetime
+        when = (datetime.datetime.now() - datetime.timedelta(days=age_days)).isoformat(timespec="seconds")
+        g("commit", "-q", "-m", ("Full review: base" if full_review else "base"), env={"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when})
+        for i in range(edits):
+            open(doc, "a", encoding="utf-8", newline="\n").write("\n<!-- edit %d -->\n" % i)
+            g("commit", "-q", "-a", "-m", "edit %d" % i)
+        return d, repo, doc
+
+    def tier(self, cadence, edits=0, churn=0, age_days=3.0, full_review=True):
+        """Runs the gate with an every-edit message that lacks the 'Full review:' prefix, so a full review tier is refused and named."""
+        d, repo, doc = self.build(cadence, edits, age_days, full_review)
+        text = open(doc, encoding="utf-8").read()
+        if churn:
+            text += "".join("Added line %d for the churn test.\n" % i for i in range(churn))
+        open(doc, "w", encoding="utf-8", newline="\n").write(text)
+        h = sha_text(text); pdir = os.path.join(repo, ".passes"); os.makedirs(pdir, exist_ok=True)
+        now = "2026-12-16T00:00:00-08:00"
+        json.dump({"pass": "Scripted check", "doc_sha256": h, "tool": "check.py", "tool_sha256": tool_sha("check.py"), "exit_code": 0,
+                   "findings": 0, "findings_line": 0, "ran_at": now}, open(os.path.join(pdir, "scripted-check.json"), "w"))
+        keys = [s["key"] for s in __import__("passlib").sections(text)]
+        for n in ("Reader check", "Direct prose check"):
+            json.dump({"pass": n, "doc_sha256": h, "scope": "touched", "ran_at": now,
+                       "entries": {k: {"result": "checked, nothing found", "note": "test entry, nothing found"} for k in keys}},
+                      open(os.path.join(pdir, pg.slug(n) + ".notes.json"), "w"))
+        msg = os.path.join(d, "msg.txt")
+        open(msg, "w", encoding="utf-8").write("Cadence test\n\nEdit checks: " + ", ".join(self.EVERY) + "\n")
+        r = subprocess.run([sys.executable, os.path.join(repo, "tools", "push-gate.py"), "--doc", doc, "--message-file", msg, "--repo", repo,
+                            "--doc-in-repo", "SKILL.md", "--tool-path", os.path.join(HERE, "check.py")], capture_output=True, text=True, encoding="utf-8")
+        out = r.stdout + r.stderr
+        tier = [l for l in out.splitlines() if l.startswith(("tier:", "GATE OK: tier"))]
+        return ("full review" if tier and "full review" in tier[0] else "edit" if tier else "?"), out
+
+    def test_percentage_small_change_is_an_edit_even_when_old(self):
+        t, out = self.tier("20% changed lines.", edits=12, churn=2, age_days=30)
+        self.assertEqual(t, "edit", out); self.assertIn("% of the lines changed", out)
+
+    def test_percentage_large_change_is_a_full_review(self):
+        n = len(SKILL.splitlines())
+        t, out = self.tier("20% changed lines.", churn=n // 4)
+        self.assertEqual(t, "full review", out); self.assertIn("must start with 'Full review:'", out)
+
+    def test_percentage_counts_lines_changed_by_earlier_commits(self):
+        n = len(SKILL.splitlines())
+        t, out = self.tier("20% changed lines.", edits=0, churn=n // 4)
+        self.assertEqual(t, "full review", out)
+
+    def test_no_earlier_full_review_is_a_full_review(self):
+        t, out = self.tier("20% changed lines.", full_review=False)
+        self.assertEqual(t, "full review", out); self.assertIn("no earlier Full review commit", out)
+
+    def test_old_day_and_commit_cadence_still_uses_days(self):
+        t, out = self.tier("1 day or 10 commits.", churn=1, age_days=3)
+        self.assertEqual(t, "full review", out)
+
+    def test_old_commit_cadence_still_counts_commits(self):
+        t, out = self.tier("1 day or 10 commits.", edits=10, churn=1, age_days=0.01)
+        self.assertEqual(t, "full review", out)
+        t, out = self.tier("1 day or 10 commits.", edits=2, churn=1, age_days=0.01)
+        self.assertEqual(t, "edit", out)
+
+    def test_changed_lines_matches_numstat(self):
+        a = "one\ntwo\nthree\n"; b = "one\n2\nthree\nfour\n"
+        self.assertEqual(pg.changed_lines(a, b), (3, 3))
+
 if __name__ == "__main__":
     unittest.main()

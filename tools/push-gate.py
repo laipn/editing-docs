@@ -16,9 +16,12 @@ It refuses (exit 1, one "REFUSED:" line for each reason) unless, for the doc tex
      the doc or edit-skill defines (an anchored bold entry with an "Enforced by:" sentence), spelled as the
      doc spells it, and names every pass the commit's tier requires. Any other text there fails the gate. A named edit
      check outside the recipe needs a notes file only when its enforcer has a judgment part.
-The tier is a full review when the doc has no earlier "Full review:" commit, when the recipe's cadence has
-passed since that commit (a day, by default), or when the recipe's number of commits that changed the doc (10, by default)
-have landed since that commit. A full review commit's message starts with "Full review:".
+The tier is a full review when the doc has no earlier "Full review:" commit, when the recipe's cadence names a
+percentage of changed lines and the lines added plus deleted since that commit, as a share of the doc's lines at that commit,
+are more than that percentage, when the recipe's cadence names a number of days and that many days have passed since that commit,
+or when the recipe's number of commits that changed the doc (10, by default, unless the cadence names a percentage)
+have landed since that commit. A cadence that names no number of days applies no day trigger, and one that names a percentage
+and no number of commits applies no commit trigger. A full review commit's message starts with "Full review:".
 With --append-log it then appends one line for each check to the review log, from the proofs and notes. It never edits
 the doc.
 """
@@ -44,6 +47,16 @@ def git(repo, *args):
     r = subprocess.run(["git", "--no-pager", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     return r.returncode, r.stdout.strip()
 def sha(b): return hashlib.sha256(b).hexdigest()
+
+def changed_lines(old, new):
+    """Lines added plus lines deleted between two versions of a doc, counted as git diff --numstat counts them,
+    and the line count of the old version. Returns (changed, old line count)."""
+    import difflib
+    a = old.replace("\r\n", "\n").splitlines(); b = new.replace("\r\n", "\n").splitlines()
+    ch = 0
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag != "equal": ch += (i2 - i1) + (j2 - j1)
+    return ch, len(a)
 
 TYPE_TO_ID = {"long-sentence": "sentence-too-long", "long-paragraph": "paragraph-too-long", "chained-sentence": "sentence-chains-too-much", "far-subject": "subject-far-from-verb", "may-word": "avoid-may", "hedge-word": "hedge-word", "redundant-link": "redundant-link", "bare-this": "bare-this",
               "nested-parentheses": "nested-parentheses", "spelled-duration": "spelled-out-duration", "missing-enforcer": "missing-enforcer",
@@ -75,8 +88,12 @@ def main():
     for k in rc:
         if re.search(r"accepted|baseline|legacy", k): print("REFUSED: the recipe has a '%s' key; a baseline of accepted findings is not allowed" % k); return 1
     cadence = rc.get("full review cadence", "")
-    days = float(re.search(r"([\d.]+)\s*day", cadence).group(1)) if re.search(r"([\d.]+)\s*day", cadence) else 1.0
-    commits = int(re.search(r"(\d+)\s*commit", cadence).group(1)) if re.search(r"(\d+)\s*commit", cadence) else 10
+    m = re.search(r"([\d.]+)\s*day", cadence); days = float(m.group(1)) if m else None  # no day in the cadence line: no day trigger
+    m = re.search(r"([\d.]+)\s*%", cadence); share = float(m.group(1)) if m else None  # "N% changed lines"
+    if share is None and not cadence.strip() and "full review share" in rc:  # an older recipe names the share instead
+        m = re.search(r"[\d.]+", rc["full review share"]); share = float(m.group(0)) if m else None
+    m = re.search(r"(\d+)\s*commit", cadence)
+    commits = int(m.group(1)) if m else (None if share is not None else 10)  # a percentage with no commit count: no commit trigger
     # base text and tier
     base_text = lf(a.base) if a.base else None; tier, why = "full review", "the doc has no earlier Full review commit"
     if a.repo:
@@ -84,11 +101,14 @@ def main():
         if code == 0 and base_text is None: base_text = head.replace("\r\n", "\n")
         code, last = git(a.repo, "log", "-1", "--format=%H", "--grep=^Full review:", "--", a.doc_in_repo)
         if code == 0 and last:
+            _, old = git(a.repo, "show", "%s:%s" % (last, a.doc_in_repo))
+            churn, total = changed_lines(old, text); pct = 100.0 * churn / max(1, total)
             _, n = git(a.repo, "rev-list", "--count", last + "..HEAD", "--", a.doc_in_repo)
             _, when = git(a.repo, "show", "-s", "--format=%ct", last)
             n = int(n.strip() or 0); age = (datetime.datetime.now().timestamp() - int(when.strip())) / 86400.0
-            due = n >= commits or age >= days
-            tier, why = ("full review" if due else "edit"), "%d commits changed the doc since %s, %.1f days ago" % (n, last[:7], age)
+            due = (share is not None and pct > share) or (commits is not None and n >= commits) or (days is not None and age >= days)
+            tier, why = ("full review" if due else "edit"), "%.1f%% of the lines changed since %s (%d added or deleted of %d lines)%s" % (
+                pct, last[:7], churn, total, "" if share is not None else "; %d commits changed the doc, %.1f days ago" % (n, age))
     if base_text is None: base_text = ""
     need = full if tier == "full review" else every
     msg = open(a.message_file, encoding="utf-8").read().replace("\r\n", "\n")

@@ -215,7 +215,7 @@ Edit checks review the doc itself, not build outputs. The [Triggers](#triggers) 
 
 - <a id="full-review"></a>**Full review:** Review runs in three tiers, with the numbers in the doc's review timing [recipe](#glossary-recipe). Enforced by: tool tools/push-gate.py.
   - Every edit runs each check on the sections it touched.
-  - A full review runs every check on the whole doc. It is due at a milestone, such as a finished batch of work or when the owner asks, and on the cadence in the review timing recipe: once a day, or after 10 commits that change the doc since the last full review, whichever comes first.
+  - A full review runs every check on the whole doc. It is due at a milestone, such as a finished batch of work or when the owner asks, and on the cadence in the review timing recipe: once more than 20% of the doc's lines have changed since the last full review.
   - A whole-doc necessity run judges every sentence and paragraph. It is due once the changes since the last one add up to the whole doc.
   - The message of a full review commit starts with "Full review:". Every commit message has an "Edit checks:" line that names the edit checks that ran, as the [push gate](#push-gate) checks.
 - <a id="reader-check"></a>**Reader check:** Every edit to the doc ends by rereading each section it touched, together with the glossary terms that section uses, as an agent that has only the doc, on another computer, operating system, graphics card, app and artificial intelligence (AI) tool. Enforced by: judgment (Reader check).
@@ -351,14 +351,14 @@ Edit checks for what a commit must prove before it is pushed, and what it leaves
 <details>
 <summary>Recipe</summary>
 
-- <a id="recipe-full-review"></a>Review timing: every edit runs each check on the touched sections. A full review is due when a day has passed since the latest commit whose message starts with "Full review:" and that changed the doc, when 10 or more commits that changed the doc have landed since that commit, or when no such commit exists. Count those commits with `git rev-list --count <commit>..HEAD -- <doc>`, and read that commit's time with `git show -s --format=%cI <commit>`. A whole-doc necessity run is due when the changed lines since the latest commit whose message starts with "Necessity review:" reach 100% of the doc's lines at that commit, or when no such commit exists.
+- <a id="recipe-full-review"></a>Review timing: every edit runs each check on the touched sections. A full review is due when the changed lines since the latest commit whose message starts with "Full review:" and that changed the doc are more than 20% of the doc's lines at that commit, or when no such commit exists. Find the changed lines with `git diff --numstat <commit> -- <doc>`, adding the added and deleted counts, and the line count with `git show <commit>:<doc>`. A whole-doc necessity run is due when the changed lines since the latest commit whose message starts with "Necessity review:" reach 100% of the doc's lines at that commit, or when no such commit exists.
 - <a id="recipe-push-gate"></a>Push gate: the scripted and judgment checks of the gate, and what each tier needs, for the docs of this repository. The gate also accepts any other edit check that the doc or edit-skill defines. A domain doc keeps its own copy of this recipe.
   - Scripted checks: Scripted check.
   - Judgment checks: Reader check, Direct prose check, Pronoun check, Subject-first check, Redundancy check, Define every term, Headings check, Consistency check, Missed check, Merge-first check, Directive wording check, Edit-pass check, Tool details check, Whole-doc check, Full review scope check, Anchor renames check, Profile scope check, Usage saving, Post-edit summary, Groups and membership, Diagrams, Links check.
   - Required on every edit: Scripted check, Reader check, Direct prose check.
   - Required on a full review: Scripted check, Reader check, Direct prose check, Pronoun check, Subject-first check, Redundancy check, Define every term, Headings check, Consistency check, Merge-first check.
   - Notes not needed: Missed check.
-  - Full review cadence: 1 day or 10 commits.
+  - Full review cadence: 20% changed lines.
   - Proofs on a full review: defect-test.json.
   - Proof files: one JavaScript Object Notation (JSON) file for each scripted check in `.passes/`, named by the check in lowercase with hyphens, as in `scripted-check.json`, and a notes file for each judgment check, as in `reader-check.notes.json`.
 - <a id="recipe-review-log"></a>Review log: the file, its lines and the numbers for removal candidates.

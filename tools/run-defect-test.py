@@ -36,6 +36,7 @@ def main():
         d = json.load(open(out, encoding="utf-8")); d["hand_fix_selftest"] = json.loads(h.stdout.strip().splitlines()[-1])
         if d["hand_fix_selftest"]["missed"]: d["ok"] = False; d["hard_misses"] = (d.get("hard_misses") or 0) + d["hand_fix_selftest"]["missed"]
         d["for_checks"] = sorted(chosen) if chosen is not None else None
+        json.dump(d, open(out, "w", encoding="utf-8"), indent=1)
     except Exception as e: print("could not add the selftest to the proof:", e); rc = rc or 1
     return rc
 if __name__ == "__main__": sys.exit(main())
