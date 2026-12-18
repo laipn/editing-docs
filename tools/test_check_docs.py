@@ -29,9 +29,35 @@ Sixth unlabeled paragraph of this section.
 
 SUGGEST = """# Doc
 
+## Sentence rules
+
+The agent reads the source file and writes a short summary of every section it finds.
+
+## Sentence rules
+
+The agent reads the source file again and writes a second summary of every section it finds.
+"""
+
+GENERIC = """# Doc
+
 ## Rules
 
 The agent reads the source file and writes a short summary of every section it finds.
+
+## Timing
+
+The agent records when each step starts and when it ends.
+"""
+
+SIMILAR = """# Doc
+
+## Timing
+
+The agent records when each step starts and when it ends.
+
+## Timing correction
+
+The agent corrects a recorded time when the clock jumps.
 """
 
 LONG = """# Doc
@@ -67,7 +93,21 @@ class CheckDocs(unittest.TestCase):
         code, out = run_check(SUGGEST)
         self.assertEqual(code, 1, out)
         self.assertIn("SUGGEST ", out)
-        self.assertIn("generic heading", out)
+        self.assertIn("duplicate heading", out)
+
+    def test_generic_heading_does_not_fail(self):
+        code, out = run_check(GENERIC)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("generic heading", out)
+        self.assertNotIn("SUGGEST ", out)
+        self.assertIn("bad 0", out)
+
+    def test_similar_heading_does_not_fail(self):
+        code, out = run_check(SIMILAR)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("similar heading", out)
+        self.assertNotIn("SUGGEST ", out)
+        self.assertIn("bad 0", out)
 
     def test_long_still_fails(self):
         code, out = run_check(LONG)
@@ -82,10 +122,10 @@ class CheckDocs(unittest.TestCase):
         self.assertNotIn("MANY ", out)
 
     def test_suggest_suppressed_with_reason_passes(self):
-        text = SUGGEST.replace("## Rules\n", "## Rules\n\n<!-- check: allow suggest: this heading is the domain doc's own name for its rule list -->\n", 1)
+        text = SUGGEST.replace("## Sentence rules\n\nThe agent reads the source file again", "## Sentence rules\n\n<!-- check: allow suggest: the second Sentence rules heading is a fixture for the duplicate-heading test -->\n\nThe agent reads the source file again", 1)
         code, out = run_check(text)
         self.assertEqual(code, 0, out)
-        self.assertIn("suppressed: suggest in Rules:", out)
+        self.assertIn("suppressed: suggest in Sentence rules:", out)
         self.assertNotIn("SUGGEST ", out)
 
     def test_suppression_without_reason_fails(self):
@@ -100,6 +140,132 @@ class CheckDocs(unittest.TestCase):
         code, out = run_check(text)
         self.assertEqual(code, 0, out)
         self.assertNotIn("bad suppression", out)
+        self.assertIn("bad 0", out)
+
+    def test_many_ignores_details_recipe_diagram_and_comments(self):
+        text = """# Doc
+
+## Packed notes
+
+First unlabeled paragraph of this section.
+
+Second unlabeled paragraph of this section.
+
+Third unlabeled paragraph of this section.
+
+Fourth unlabeled paragraph of this section.
+
+Fifth unlabeled paragraph of this section.
+
+<!-- a layout comment that used to count as a paragraph -->
+
+<details open><summary>Diagram</summary>
+
+```mermaid
+flowchart TD
+  a --> b
+```
+
+Unlabeled prose inside the diagram block.
+
+</details>
+
+<details>
+<summary>Recipe</summary>
+
+Unlabeled prose inside the recipe block.
+
+Another unlabeled recipe paragraph.
+
+</details>
+"""
+        code, out = run_check(text)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("MANY ", out)
+        self.assertIn("bad 0", out)
+
+    def test_many_still_counts_unlabeled_prose_outside_blocks(self):
+        text = """# Doc
+
+## Packed notes
+
+First unlabeled paragraph of this section.
+
+Second unlabeled paragraph of this section.
+
+Third unlabeled paragraph of this section.
+
+Fourth unlabeled paragraph of this section.
+
+Fifth unlabeled paragraph of this section.
+
+Notes:
+
+Policies:
+
+<details>
+<summary>Recipe</summary>
+
+This recipe paragraph must not hide the sixth unlabeled paragraph.
+
+</details>
+"""
+        code, out = run_check(text)
+        self.assertEqual(code, 1, out)
+        self.assertIn("MANY ", out)
+        self.assertIn("Packed notes 7", out)
+
+    def test_many_ignores_indented_recipe_under_a_step(self):
+        text = """# Doc
+
+## Packed notes
+
+First unlabeled paragraph of this section.
+
+Second unlabeled paragraph of this section.
+
+Third unlabeled paragraph of this section.
+
+Fourth unlabeled paragraph of this section.
+
+Fifth unlabeled paragraph of this section.
+
+1. Do the step.
+
+   <details>
+   <summary>Recipe</summary>
+
+   Unlabeled prose inside the indented recipe.
+
+   Another unlabeled recipe paragraph.
+
+   </details>
+"""
+        code, out = run_check(text)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("MANY ", out)
+        self.assertIn("bad 0", out)
+
+    def test_many_keeps_bold_label_exclusion(self):
+        text = """# Doc
+
+## Packed notes
+
+First unlabeled paragraph of this section.
+
+Second unlabeled paragraph of this section.
+
+Third unlabeled paragraph of this section.
+
+Fourth unlabeled paragraph of this section.
+
+Fifth unlabeled paragraph of this section.
+
+**Notes:** this labeled paragraph stays excluded from the unlabeled count.
+"""
+        code, out = run_check(text)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("MANY ", out)
         self.assertIn("bad 0", out)
 
 

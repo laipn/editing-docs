@@ -130,10 +130,26 @@ def is_unlabeled_paragraph(raw):
     t = re.sub(r'^(?:<a id="[^"]*"></a>\s*)+', '', raw.lstrip())
     return not bool(re.match(r'\*\*[^*]+?\*\*', t))
 
+def details_tag_delta(s):
+    t = s.strip()
+    opens = len(re.findall(r'<details\b', t, re.I))
+    closes = len(re.findall(r'</details>', t, re.I))
+    return opens, closes
+
+def is_html_comment_line(s):
+    t = s.strip()
+    return t.startswith('<!--')
+
+def is_details_markup_line(s):
+    t = s.strip()
+    return bool(re.match(r'</?(?:details|summary)\b', t, re.I))
+
 def iter_section_units(lines, start, end):
     n = end
     i = start
     fm = fence_mask(lines)
+    details_depth = 0
+    in_comment = False
     def is_heading(s):
         return bool(re.match(r'#{1,6} ', s))
     def is_table(s):
@@ -144,6 +160,28 @@ def iter_section_units(lines, start, end):
     while i < n:
         l = lines[i]
         if fm[i]:
+            i += 1
+            continue
+        # MANY ignores details markup, recipe blocks, diagram blocks and HTML comments,
+        # including the content inside those details blocks. Fenced code is already skipped.
+        if details_depth:
+            opens, closes = details_tag_delta(l)
+            details_depth = max(0, details_depth + opens - closes)
+            i += 1
+            continue
+        if re.search(r'<details\b', l.strip(), re.I):
+            opens, closes = details_tag_delta(l)
+            details_depth = max(0, opens - closes)
+            i += 1
+            continue
+        if in_comment or is_html_comment_line(l):
+            if '-->' in l:
+                in_comment = False
+            elif is_html_comment_line(l) or in_comment:
+                in_comment = True
+            i += 1
+            continue
+        if is_details_markup_line(l):
             i += 1
             continue
         if is_heading(l) or is_table(l) or not l.strip() or only_anchor(l):
@@ -157,13 +195,13 @@ def iter_section_units(lines, start, end):
             i += 1
             while i < n:
                 s = lines[i]
-                if fm[i] or is_heading(s) or is_table(s):
+                if fm[i] or is_heading(s) or is_table(s) or is_details_markup_line(s) or is_html_comment_line(s):
                     break
                 if not s.strip():
                     j = i + 1
                     while j < n and not lines[j].strip() and not fm[j]:
                         j += 1
-                    if j < n and lines[j].strip() and (list_m(lines[j]) or lines[j].startswith(' ' * (indent + 1))):
+                    if j < n and lines[j].strip() and not is_details_markup_line(lines[j]) and not is_html_comment_line(lines[j]) and (list_m(lines[j]) or lines[j].startswith(' ' * (indent + 1))):
                         raw.append(s)
                         i += 1
                         continue
@@ -183,7 +221,7 @@ def iter_section_units(lines, start, end):
         i += 1
         while i < n:
             s = lines[i]
-            if fm[i] or is_heading(s) or is_table(s) or not s.strip() or list_m(s) or only_anchor(s):
+            if fm[i] or is_heading(s) or is_table(s) or not s.strip() or list_m(s) or only_anchor(s) or is_details_markup_line(s) or is_html_comment_line(s):
                 break
             raw.append(s)
             i += 1
@@ -330,12 +368,9 @@ for k, d in info.items():
             ht = re.sub(r'<[^>]+>', '', title)
             found.append(('many', n, 'MANY %s L%s %s %s' % (k, n, ht, n_para)))
 
-    # Heading collision findings. They fail unless suppressed, like MANY.
-    GENERIC = {"timing", "style", "eligibility", "speakers", "details", "process", "rules", "settings", "check", "output", "input", "format", "look", "notes", "other", "general", "overview", "background"}
+    # Exact duplicate headings fail unless suppressed, like MANY.
     def heading_text(title):
         return re.sub(r'<[^>]+>', '', title).strip()
-    def tokens(s):
-        return set(re.findall(r'[a-z0-9]+', heading_text(s).casefold()))
     seen = {}
     items = [(n, heading_text(title)) for n, title in heads]
     for n, ht in items:
@@ -344,20 +379,6 @@ for k, d in info.items():
             found.append(('suggest', n, "SUGGEST %s L%s duplicate heading '%s' (also L%s)" % (k, n, ht, seen[key])))
         else:
             seen[key] = n
-        bare = re.sub(r'^`+|`+$', '', ht).casefold()
-        if bare in GENERIC:
-            found.append(('suggest', n, "SUGGEST %s L%s generic heading '%s'" % (k, n, ht)))
-    for i, (n1, t1) in enumerate(items):
-        tok1 = tokens(t1)
-        for n2, t2 in items[i + 1:]:
-            if t1.casefold() == t2.casefold():
-                continue
-            tok2 = tokens(t2)
-            if not tok1 or not tok2:
-                continue
-            smaller, larger = (tok1, tok2) if len(tok1) <= len(tok2) else (tok2, tok1)
-            if smaller <= larger:
-                found.append(('suggest', n1, "SUGGEST %s L%s similar heading '%s' ~ L%s '%s'" % (k, n1, t1, n2, t2)))
 
     for n, frag in principle_number_findings(d['lines']):
         found.append(('principle-number', n, 'PRINCIPLE NUMBER %s L%s %s' % (k, n, frag)))
